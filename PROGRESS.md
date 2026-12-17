@@ -67,4 +67,27 @@ Frontend and integration.
 - Create an adult device via `POST /devices`, then send its bearer token with preference, forecast, and voice requests. The local API uses real Open-Meteo data and returns the Hindi text fallback for voice. For live AWS audio and integration, set the API base to `https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1` while serving the frontend from `http://localhost:5173`.
 - Develop frontend changes on a branch from `main`. If the UI needs a contract change, record it here and coordinate with Saket before changing shared types or backend routes.
 
-Log frontend progress here as work is completed.
+### Milestone 1 · Frontend Day-One Flow (`feat/web-companion`)
+
+#### Implemented
+
+- Added `apps/web` workspace (`@sahaara/web`) with React 19, TypeScript, Vite 7, Tailwind CSS v4, Lucide icons, and self-hosted `Noto Sans` + `Noto Sans Devanagari` fonts. Added `dev:web` and integrated `apps/web` into root `lint`, `typecheck`, `test`, and `build` scripts without modifying `packages/core`, `apps/api`, or `infra`.
+- Implemented `apps/web/src/api/client.ts` following [docs/api.md](docs/api.md): `POST /devices` (`{"role":"adult"}`) session onboarding persisted in `sessionStorage`, automatic re-onboarding on `401`, bounded backoff retry on `429`, `409` preference version-conflict reload+retry, in-flight GET coalescing, and typed error handling (`503`, gateway non-envelope errors, network failures).
+- Built mobile-first, high-contrast UI (`>= 48px` tap targets, visible `:focus-visible` outlines, skip link, `tabular-nums`, zero-preserving metric formatting):
+  - Location selection (`LocationPanel`) with Indian city presets (including New Delhi `28.6,77.2`), browser geolocation, and manual coordinate entry while keeping friendly location labels locally.
+  - Primary advisory banner (`AdvisoryCard`) covering `favourable`, `caution`, `consider_later`, and `uncertain` with plain-language wording that avoids false safety guarantees.
+  - Integrated Hindi/English voice guidance (`GET /voice/:templateId?lang=hi|en`) that keeps spoken text visible, refreshes expired signed audio URLs, plays/pauses when `audioUrl` is present, and cleanly handles unavailable audio or playback failures.
+  - Walking window card (`WalkingWindowCard`) converting UTC boundaries to `preferences.timeZone` via `Intl.DateTimeFormat`, handling `NO_FAVOURABLE_WINDOW` explicitly, and linking to an expandable `PreferencesPanel` (`start`, `end`, `durationMinutes`, `timeZone`, optional `comfort` bounds).
+  - Environmental readings and freshness (`EnvironmentMetrics`, `FreshnessAndSources`) displaying visibility, regional US AQI (with US vs India CPCB distinction), temperature, humidity, plain-language `advisory.reasons`, independent `weatherFetchedAt` / `airFetchedAt` timestamps (`> 90 min` stale detection), partial-source alerts, and limitations.
+
+#### Verified
+
+- `npm run check` passed: ESLint (`0` errors), root + `apps/web` TypeScript checks, `tests/backend.test.ts` (`8/8` passing), Vitest + Testing Library frontend suite (`apps/web/src/__tests__/client.test.ts` `5/5` + `apps/web/src/__tests__/app.test.tsx` `10/10` = `15/15` passing), esbuild Lambda bundle (`dist/lambda.cjs`), and Vite production build (`apps/web/dist`).
+- Verified live integration with `npm run dev:api` (`http://localhost:3001/v1`) and headless Edge mobile viewport (`390×844`): onboarding, Delhi (`28.6,77.2`) Open-Meteo data (`consider_later`, `NO_FAVOURABLE_WINDOW`), Hindi text fallback without broken audio controls, Hindi/English switching, zero horizontal overflow (`scrollWidth === 390`), and `>= 48px` minimum button heights.
+- Verified live integration against Saket’s Sydney demo API (`https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1`, origin `http://localhost:5173`): onboarding, preference sync, cached forecast retrieval, `available` Hindi Polly response (`41,660`-byte `audio/mpeg` S3 `GET` returning `200 OK`), and rendered `Listen to advisory` control at `390×844`. Note: `HEAD` on S3 presigned `GetObject` URLs returns `403` by design; `<audio>` playback uses `GET`.
+
+#### Blockers and pending checks
+
+- **Frontend hosting & CORS**: Hosting URL is not yet deployed; once deployed, pass its exact HTTPS origin to Saket’s SAM stack (`FrontendOrigin`).
+- **Physical phone & interactive Chrome DevTools**: Interactive Chrome DevTools check failed to connect (`DevToolsActivePort` missing; `chrome://inspect/#remote-debugging` not enabled). End-to-end physical-phone verification (including mobile Safari/Android audio playback) and fluent Hindi copy review remain pending deployment.
+- **Pull request tooling**: `gh` CLI is not installed in this environment; verify remote push permissions or open the PR on GitHub from branch `feat/web-companion` against `main`.
