@@ -7,14 +7,16 @@
   },
   "workspaces": [
     "apps/api",
+    "apps/web",
     "packages/core"
   ],
   "scripts": {
     "dev:api": "node --import tsx apps/api/src/local.ts",
+    "dev:web": "npm --workspace apps/web run dev",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts",
-    "build": "esbuild apps/api/src/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/lambda.cjs",
+    "typecheck": "tsc --noEmit && npm --workspace apps/web run typecheck",
+    "test": "node --import tsx --test tests/*.test.ts && npm --workspace apps/web run test",
+    "build": "esbuild apps/api/src/lambda.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/lambda.cjs && npm --workspace apps/web run build",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

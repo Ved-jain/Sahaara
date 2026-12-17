@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-canvas: #F5F7FA;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #EBF0F6;
+  --color-ink: #0F1E2E;
+  --color-ink-muted: #415368;
+  --color-brand: #124E78;
+  --color-brand-hover: #0D3C5E;
+  --color-brand-soft: #E5F0F8;
+  --color-border: #CBD5E1;
+
+  --color-favourable-bg: #ECFDF5;
+  --color-favourable-border: #6EE7B7;
+  --color-favourable-ink: #14532D;
+  --color-favourable-badge: #15803D;
+
+  --color-caution-bg: #FFFBEB;
+  --color-caution-border: #FCD34D;
+  --color-caution-ink: #78350F;
+  --color-caution-badge: #B45309;
+
+  --color-consider-bg: #FEF2F2;
+  --color-consider-border: #FCA5A5;
+  --color-consider-ink: #7F1D1D;
+  --color-consider-badge: #B91C1C;
+
+  --color-uncertain-bg: #F1F5F9;
+  --color-uncertain-border: #94A3B8;
+  --color-uncertain-ink: #1E293B;
+  --color-uncertain-badge: #475569;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    line-height: 1.55;
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    -webkit-tap-highlight-color: rgba(18, 78, 120, 0.14);
+  }
+
+  html[lang='hi'] body {
+    line-height: 1.65;
+  }
+
+  button,
+  [role='button'],
+  input,
+  select {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: #BFD8EC;
+    color: #0F1E2E;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
