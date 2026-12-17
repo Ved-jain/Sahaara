@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { assess, findWindow } from '../packages/core/src/index.js';
+import type { EnvironmentSnapshot, HourlyReading, WindowPreferences } from '../packages/core/src/index.js';
+import { environmentService, memoryStore, parseProvider } from '../apps/api/src/environment.js';
+import { createApi } from '../apps/api/src/api.js';
+
+// Synthetic inputs for software tests.
+const now = Date.parse('2026-12-17T02:00:00Z');
+const iso = (value: number) => new Date(value).toISOString();
+const hour = (offset: number, overrides: Partial<HourlyReading> = {}): HourlyReading => ({
+  validAt: iso(now + offset * 3_600_000), temperatureC: 12, humidityPct: 60,
+  dewPointC: 4, windKmh: 3, visibilityM: 1000, weatherCode: 0, usAqi: 50,
+  pm25UgM3: 4, pm10UgM3: 8, daylight: true, ...overrides,
+});
+const snapshot = (hours: HourlyReading[], overrides: Partial<EnvironmentSnapshot> = {}): EnvironmentSnapshot => ({
+  mode: 'live', cellKey: '28.6,77.2', locationLabel: 'Test Delhi cell', weatherFetchedAt: iso(now),
+  airFetchedAt: iso(now), hours, sources: [], limitations: [], ...overrides,
+});
+const prefs: WindowPreferences = { start: '06:00', end: '12:00', timeZone: 'Asia/Kolkata',
+  durationMinutes: 30, comfort: null };
+
+test('advisory cutoffs, adverse precedence, freshness and temperature comfort', () => {
+  for (const [visibilityM, usAqi, expected] of [
+    [1000, 50, 'favourable'], [500, 50, 'caution'], [499, 50, 'consider_later'],
+    [999, 0, 'caution'], [1000, 51, 'caution'], [1000, 100, 'caution'],
+    [1000, 101, 'consider_later'], [-1, 50, 'uncertain'], [1000, null, 'uncertain'],
+  ] as const) {
+    assert.equal(assess(snapshot([]), hour(0, { visibilityM, usAqi }), now, null).status, expected);
+  }
+  const stale = snapshot([], { airFetchedAt: iso(now - 91 * 60_000) });
+  assert.equal(assess(stale, hour(0), now, null).status, 'uncertain');
+  assert.equal(assess(stale, hour(0, { visibilityM: 100 }), now, null).status, 'consider_later');
+  assert.equal(assess(snapshot([]), hour(0), now, { minC: 15, maxC: 22 }).status, 'caution');
+});
+
+test('window takes earliest complete future run within local preferences', () => {
+  const hours = [hour(3), hour(2), hour(1), hour(0), hour(-1)];
+  const found = findWindow(snapshot(hours), now + 1, prefs);
+  assert.equal(found.status, 'FOUND');
+  if (found.status === 'FOUND') {
+    assert.equal(found.start, '2026-12-17T03:00:00.000Z');
+    assert.equal(found.end, '2026-12-17T03:30:00.000Z');
+  }
+  assert.equal(findWindow(snapshot(hours), now, { ...prefs, start: '10:00', end: '12:00' }).status, 'NO_FAVOURABLE_WINDOW');
+  assert.equal(findWindow(snapshot([hour(0), hour(1)]), now, { ...prefs, end: '08:30', durationMinutes: 120 }).status, 'NO_FAVOURABLE_WINDOW');
+  assert.equal(findWindow(snapshot([hour(0), hour(1)]), now, { ...prefs, durationMinutes: 120 }).status, 'FOUND');
+});
+
+test('window rejects gaps, missing data, nighttime, cautions, and stale input', () => {
+  for (const hours of [[hour(0)], [], [hour(0), hour(2)], [hour(0), hour(1, { daylight: false })],
+    [hour(0), hour(1, { usAqi: null })], [hour(0), hour(1, { usAqi: 51 })]]) {
+    assert.equal(findWindow(snapshot(hours), now, prefs).status, 'NO_FAVOURABLE_WINDOW');
+  }
+  assert.equal(findWindow(snapshot([hour(0), hour(1)], { airFetchedAt: null }), now, prefs).status, 'NO_FAVOURABLE_WINDOW');
+});
+
+const weather = {
+  utc_offset_seconds: 0,
+  hourly_units: { time: 'iso8601', visibility: 'm' },
+  hourly: { time: ['2026-12-17T02:00', '2026-12-17T03:00'], visibility: [1100, null] },
+  daily_units: { time: 'iso8601', sunrise: 'iso8601', sunset: 'iso8601' },
+  daily: { time: ['2026-12-17'], sunrise: ['2026-12-17T01:40'], sunset: ['2026-12-17T12:00'] },
+};
+const air = {
+  utc_offset_seconds: 0,
+  hourly_units: { time: 'iso8601', us_aqi: 'USAQI' },
+  hourly: { time: ['2026-12-17T03:00', '2026-12-17T04:00'], us_aqi: [30, 110] },
+};
+
+test('provider parser validates timestamp, array lengths, units and preserves null', () => {
+  const output = parseProvider('weather', weather, iso(now));
+  assert.equal(output.rows[iso(now)]?.daylight, true);
+  assert.equal(output.rows[iso(now + 3_600_000)]?.visibilityM, null);
+  assert.throws(() => parseProvider('weather', { ...weather, utc_offset_seconds: 3600 }, iso(now)));
+  assert.throws(() => parseProvider('weather', { ...weather, hourly_units: { ...weather.hourly_units, visibility: 'km' } }, iso(now)));
+  assert.throws(() => parseProvider('weather', { ...weather, hourly: { ...weather.hourly, visibility: [1] } }, iso(now)));
+  assert.throws(() => parseProvider('weather', { ...weather, hourly: { ...weather.hourly, time: ['2026-02-31T02:00', '2026-12-17T03:00'] } }, iso(now)));
+});
+
+test('upstream timeout retries once and concurrent requests share the refresh', async () => {
+  const store = memoryStore();
+  let requests = 0;
+  const forecasts = environmentService(store, async input => {
+    if (String(input).includes('air-quality')) return Response.json(air);
+    requests++;
+    if (requests === 1) throw new DOMException('Synthetic timeout', 'TimeoutError');
+    return Response.json(weather);
+  }, () => now);
+  const [one, two] = await Promise.all([forecasts(28.6, 77.2), forecasts(28.61, 77.21)]);
+  assert.equal(one, two);
+  assert.equal(requests, 2);
+});
+
+test('provider join uses timestamps, cache cells coalesce, and 429 preserves stale data', async () => {
+  let clock = now;
+  let weatherRequests = 0;
+  let airRequests = 0;
+  const forecasts = environmentService(memoryStore(), async input => {
+    if (String(input).includes('air-quality')) {
+      airRequests++;
+      return clock === now ? Response.json(air) : new Response('', { status: 429 });
+    }
+    weatherRequests++;
+    return Response.json(weather);
+  }, () => clock);
+  const first = await forecasts(28.61, 77.21);
+  assert.equal(first.hours[0]?.usAqi, null);
+  assert.equal(first.hours[1]?.usAqi, 30);
+  assert.equal(first.hours[2]?.visibilityM, null);
+  await forecasts(28.59, 77.2);
+  assert.deepEqual([weatherRequests, airRequests], [1, 1]);
+  clock += 91 * 60_000;
+  const next = await forecasts(28.61, 77.21);
+  assert.equal(next.weatherFetchedAt, iso(clock));
+  assert.equal(next.airFetchedAt, iso(now));
+  assert.equal(assess(next, first.hours[1] ?? null, clock, null).status, 'uncertain');
+  await forecasts(28.61, 77.21);
+  assert.deepEqual([weatherRequests, airRequests], [2, 2]);
+});
+
+test('HTTP contract covers adult onboarding, preference version conflicts, environment and voice fallback', async () => {
+  const store = memoryStore();
+  const forecasts = environmentService(store, async input =>
+    Response.json(String(input).includes('air-quality') ? air : weather));
+  const api = createApi({ store, environment: forecasts, voice: async () => { throw new Error('Synthetic Polly failure'); } });
+  const request = (path: string, init?: RequestInit) => api(new Request(`http://localhost/v1${path}`, init));
+  assert.equal((await request('/environment')).status, 401);
+  const device = await request('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) });
+  assert.equal(device.status, 201);
+  const { data: { token } } = await device.json();
+  assert.match(token, /^[a-f0-9]{64}$/);
+  const headers = { Authorization: `Bearer ${token}` };
+  assert.equal((await request('/environment', { headers })).status, 400);
+  const put = () => request('/preferences', { method: 'PUT', headers,
+    body: JSON.stringify({ expectedVersion: 0, location: { lat: 28.6139, lon: 77.209 } }) });
+  const results = await Promise.all([put(), put()]);
+  assert.deepEqual(results.map(response => response.status).sort(), [200, 409]);
+  const environment = await request('/environment', { headers });
+  assert.equal(environment.status, 200);
+  assert.equal((await environment.json()).data.snapshot.cellKey, '28.6,77.2');
+  const voice = await request('/voice/consider_later?lang=hi', { headers });
+  const { data } = await voice.json();
+  assert.equal(data.status, 'unavailable');
+  assert.equal(data.audioUrl, null);
+  assert.match(data.text, /[\u0900-\u097F]/u);
+  assert.equal((await request('/voice/arbitrary-text', { headers })).status, 404);
+});
+
+test('a failed concurrent refresh cannot replace a newer successful source', async () => {
+  const store = memoryStore();
+  const slowFailure = Promise.withResolvers<Response>();
+  const weatherStarted = Promise.withResolvers<void>();
+  const failing = environmentService(store, async input => {
+    if (String(input).includes('air-quality')) return Response.json(air);
+    weatherStarted.resolve();
+    return slowFailure.promise;
+  }, () => now);
+  const succeeding = environmentService(store, async input =>
+    Response.json(String(input).includes('air-quality') ? air : weather), () => now);
+  const pending = failing(28.6, 77.2);
+  await weatherStarted.promise;
+  await succeeding(28.6, 77.2);
+  slowFailure.resolve(new Response('', { status: 429 }));
+  assert.equal((await pending).weatherFetchedAt, iso(now));
+  assert.equal((await succeeding(28.6, 77.2)).hours[0]?.visibilityM, 1100);
+});

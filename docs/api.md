@@ -1,0 +1,20 @@
+# Day-one API contract
+
+Local base URL is `http://localhost:3001/v1`. Hosted base URL is the SAM stack output `ApiUrl`, which already ends in `/v1`. Request and response bodies are JSON. Success is `{data, requestId}`. Errors are `{error:{code,message}, requestId}`. Onboard on 401. Retry 429 with backoff. Gateway-generated responses, including throttling, may have a different envelope.
+
+| Request | Input | Success data |
+| --- | --- | --- |
+| POST /devices | JSON `{"role":"adult"}` | `{principalId,token,expiresAt}` |
+| GET /me | Bearer token | `{principalId,role,scopes}` |
+| GET /preferences | Bearer token | Preferences below |
+| PUT /preferences | Bearer token, partial preference fields plus required `expectedVersion` | Updated preferences. On 409 reload before saving again. |
+| GET /environment | Bearer token, optional paired `lat` and `lon` query fields | `{snapshot,current,advisory,window,voiceTemplateId}` |
+| GET /voice/:templateId | Bearer token, optional `lang=hi\|en` (Hindi default) | `{status,text,audioUrl,expiresAt}` |
+
+Preferences default to `{version:0,language:"hi",location:null,timeZone:"Asia/Kolkata",start:"06:00",end:"12:00",durationMinutes:30,comfort:null}`. Writes accept `location:null` or `{lat,lon}` (rounded to 0.1 degree), and `comfort:null` or `{minC,maxC}`. Set location or pass coordinates before requesting environment. The dashboard can keep its own friendly location name. Tokens expire after 24 hours. Hold the token in sessionStorage and send `Authorization: Bearer <token>`.
+
+Environment and reason types live in `packages/core/src/index.ts`. `current` is the current UTC hourly reading or null. `advisory.validAt` is the forecast hour, while `weatherFetchedAt` and `airFetchedAt` in the snapshot are retrieval timestamps. Treat missing values as unavailable and preserve valid zeroes. Display the two source times independently. A timestamp over 90 minutes old means stale. An environment response may contain only one source. A 503 means neither source was usable and no cached snapshot could be recovered. Data mode is `live` forecast.
+
+The window is either `{status:"FOUND",start,end,runStart,runEnd,evaluatedAt,mode,ruleVersion,reasons}` or `{status:"NO_FAVOURABLE_WINDOW",evaluatedAt,mode,ruleVersion,reasons}`. Convert UTC times using the preference timezone. Forecast hourly sampling cannot establish conditions throughout the walk.
+
+Pass the returned `voiceTemplateId` to the voice route and use the selected language. `status` is `available` or `unavailable`. Always render `text` and show playback only when `audioUrl` is present. Signed audio expires after five minutes. Local mode always returns text. Voice IDs are the four advisory statuses plus `zone_exit` and `zone_uncertain`.

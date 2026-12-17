@@ -1,0 +1,8 @@
+{
+  "compilerOptions":{
+    "types":["node"],"target":"ES2024","module":"NodeNext","strict":true,
+    "noUncheckedIndexedAccess":true,"skipLibCheck":true,
+    "verbatimModuleSyntax":true
+  },
+  "include":["apps/api/src/**/*.ts","packages/core/src/**/*.ts","tests/**/*.ts"]
+}

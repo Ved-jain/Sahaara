@@ -1,0 +1,155 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Sahaara environmental advisory and voice API
+Parameters:
+  FrontendOrigin:
+    Type: String
+    Default: http://localhost:5173
+    AllowedPattern: 'https://[^/]+|http://localhost:[0-9]+'
+  HindiVoice:
+    Type: String
+    Default: Kajal
+    AllowedValues: [Kajal, Aditi]
+  RefreshCells:
+    Type: String
+    Default: '28.6,77.2'
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref FrontendOrigin]
+        AllowMethods: [GET, POST, PUT, OPTIONS]
+        AllowHeaders: [Authorization, Content-Type]
+        MaxAge: 300
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 3
+      RouteSettings:
+        'GET /v1/environment':
+          ThrottlingBurstLimit: 8
+          ThrottlingRateLimit: 0.02
+        'POST /v1/devices':
+          ThrottlingBurstLimit: 3
+          ThrottlingRateLimit: 1
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAtEpoch
+        Enabled: true
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireGeneratedAudio
+            Status: Enabled
+            Prefix: voice/
+            ExpirationInDays: 7
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref FrontendOrigin]
+            AllowedMethods: [GET, HEAD]
+            AllowedHeaders: [Range]
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Handler: lambda.handler
+      CodeUri: ../dist/
+      MemorySize: 256
+      Timeout: 18
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref StateTable
+          AUDIO_BUCKET: !Ref AudioBucket
+          HINDI_VOICE: !Ref HindiVoice
+      LoggingConfig:
+        LogGroup: !Ref ApiLogs
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt StateTable.Arn
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub '${AudioBucket.Arn}/voice/*'
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: '*'
+      Events:
+        Device:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/devices, Method: POST }
+        Me:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/me, Method: GET }
+        ReadPreferences:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/preferences, Method: GET }
+        WritePreferences:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/preferences, Method: PUT }
+        Environment:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/environment, Method: GET }
+        Voice:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: '/v1/voice/{templateId}', Method: GET }
+  RefreshFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Handler: lambda.handler
+      CodeUri: ../dist/
+      MemorySize: 256
+      Timeout: 90
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref StateTable
+          REFRESH_CELLS: !Ref RefreshCells
+      LoggingConfig:
+        LogGroup: !Ref RefreshLogs
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt StateTable.Arn
+              Condition:
+                ForAllValues:StringLike:
+                  dynamodb:LeadingKeys: ['CELL#*']
+      Events:
+        Hourly:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+            RetryPolicy:
+              MaximumRetryAttempts: 0
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/sahaara/${AWS::StackName}/api'
+      RetentionInDays: 7
+  RefreshLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/sahaara/${AWS::StackName}/refresh'
+      RetentionInDays: 7
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1'
+  VoiceBucket:
+    Value: !Ref AudioBucket
