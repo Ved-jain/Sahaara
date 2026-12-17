@@ -4,7 +4,7 @@ Sahaara is a winter walking companion for older adults. The day-one backend prov
 
 ## Team project
 
-Sahaara is a team project for AWS Winter Hacks. Saket leads the backend and AWS infrastructure, and a teammate leads the frontend. The two tracks share the [API contract](docs/api.md) so each can develop independently. Keep work on feature branches and merge through pull requests to `main`.
+Sahaara is a team project for AWS Winter Hacks. Saket leads the backend and AWS infrastructure. Ved leads the frontend, localization, and voice playback. The two tracks share the [API contract](docs/api.md) so each can develop independently. Keep work on feature branches and merge through pull requests to `main`. See [Ved’s integration handoff](PROGRESS.md#ved) for local setup and [Saket’s deployment notes](PROGRESS.md#saket) for AWS status.
 
 ## Local development
 
