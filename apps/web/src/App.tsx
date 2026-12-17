@@ -18,6 +18,7 @@ import { AdvisoryCard } from './components/AdvisoryCard';
 import { EnvironmentMetrics } from './components/EnvironmentMetrics';
 import { FreshnessAndSources } from './components/FreshnessAndSources';
 import { HeaderBar } from './components/HeaderBar';
+import { HourlyOutlook } from './components/HourlyOutlook';
 import { LocationPanel } from './components/LocationPanel';
 import { PreferencesPanel } from './components/PreferencesPanel';
 import { DashboardSkeleton, ErrorBanner } from './components/StatusFeedback';
@@ -405,11 +406,24 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
 
             <WalkingWindowCard
               windowResult={environment.window}
+              advisoryStatus={environment.advisory.status}
               timeZone={preferences.timeZone}
               durationMinutes={preferences.durationMinutes}
               language={language}
               t={t}
               onOpenPreferences={handleOpenPreferencesFromWindow}
+            />
+
+            <HourlyOutlook
+              hours={environment.snapshot.hours}
+              validAt={environment.advisory.validAt}
+              windowResult={environment.window}
+              comfort={preferences.comfort}
+              weatherFresh={weatherFresh}
+              airFresh={airFresh}
+              timeZone={preferences.timeZone}
+              language={language}
+              t={t}
             />
 
             <EnvironmentMetrics
@@ -450,6 +464,10 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
           />
         ) : null}
       </main>
+
+      <footer className="mx-auto max-w-[540px] px-4 pb-6 pt-2 text-center text-sm text-ink-muted">
+        <p>{t.footerScopeNote}</p>
+      </footer>
     </div>
   );
 }

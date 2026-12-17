@@ -10,7 +10,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { AdvisoryResult, AdvisoryStatus, Language, VoiceResponse } from '../api/types';
-import type { Translations } from '../i18n/translations';
+import { describeReason, type Translations } from '../i18n/translations';
 
 interface AdvisoryCardProps {
   advisory: AdvisoryResult;
@@ -34,28 +34,35 @@ const STATUS_STYLE: Record<
   favourable: {
     container: 'border-favourable-border bg-favourable-bg text-favourable-ink',
     badge: 'bg-favourable-badge text-white',
-    iconBg: 'bg-white/80 text-favourable-badge',
+    iconBg: 'bg-white/90 text-favourable-badge',
     Icon: CheckCircle2,
   },
   caution: {
     container: 'border-caution-border bg-caution-bg text-caution-ink',
     badge: 'bg-caution-badge text-white',
-    iconBg: 'bg-white/80 text-caution-badge',
+    iconBg: 'bg-white/90 text-caution-badge',
     Icon: AlertTriangle,
   },
   consider_later: {
     container: 'border-consider-border bg-consider-bg text-consider-ink',
     badge: 'bg-consider-badge text-white',
-    iconBg: 'bg-white/80 text-consider-badge',
+    iconBg: 'bg-white/90 text-consider-badge',
     Icon: Clock,
   },
   uncertain: {
     container: 'border-uncertain-border bg-uncertain-bg text-uncertain-ink',
     badge: 'bg-uncertain-badge text-white',
-    iconBg: 'bg-white/80 text-uncertain-badge',
+    iconBg: 'bg-white/90 text-uncertain-badge',
     Icon: HelpCircle,
   },
 };
+
+function formatClockSeconds(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
 
 export function AdvisoryCard({
   advisory,
@@ -74,8 +81,15 @@ export function AdvisoryCard({
   const [playbackState, setPlaybackState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [refreshingExpiredAudio, setRefreshingExpiredAudio] = useState(false);
+  const [progress, setProgress] = useState<{ current: number; duration: number }>({
+    current: 0,
+    duration: 0,
+  });
 
   const audioUrl = voice?.status === 'available' ? voice.audioUrl : null;
+
+  // Surface top non-trivial reasons right inside the primary card so users immediately know why
+  const heroReasons = advisory.reasons.filter(r => r.code !== 'FORECAST_WEATHER_CODE').slice(0, 3);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -87,6 +101,7 @@ export function AdvisoryCard({
     }
     setPlaybackState('idle');
     setPlaybackError(null);
+    setProgress({ current: 0, duration: 0 });
   }, [audioUrl, language, advisory.status]);
 
   function isAudioUrlExpired(currentVoice: VoiceResponse | null): boolean {
@@ -174,6 +189,9 @@ export function AdvisoryCard({
             ? t.replayButton
             : t.listenButton;
 
+  const progressPct =
+    progress.duration > 0 ? Math.min(100, Math.round((progress.current / progress.duration) * 100)) : 0;
+
   return (
     <section
       aria-label={t.advisorySectionLabel}
@@ -188,21 +206,32 @@ export function AdvisoryCard({
           <StatusIcon className="h-7 w-7" strokeWidth={2.3} />
         </div>
 
-        <div className="min-w-0 flex-1 space-y-2">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <span
             className={`inline-block rounded-full px-3.5 py-1 text-sm font-bold ${style.badge}`}
           >
             {copy.badge}
           </span>
-          <h2 className="text-balance text-[26px] font-bold leading-snug text-current">
+          <h2 className="text-balance text-[30px] font-bold leading-tight text-current">
             {copy.headline}
           </h2>
           <p className="text-lg leading-relaxed text-current/95">{copy.summary}</p>
         </div>
       </div>
 
-      {/* Audio guidance panel: always renders text and shows playback button when audioUrl is present */}
-      <div className="mt-5 rounded-xl border border-current/15 bg-surface p-4 text-ink">
+      {heroReasons.length > 0 ? (
+        <ul className="mt-4 space-y-1.5 rounded-xl border border-current/15 bg-white/75 px-3.5 py-3 text-base font-medium text-ink">
+          {heroReasons.map((reason, idx) => (
+            <li key={`${reason.code}-${idx}`} className="flex items-start gap-2">
+              <span aria-hidden="true" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-current" />
+              <span>{describeReason(reason, language)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {/* Spoken guidance card: always renders text and shows tap-to-play button when audioUrl is present */}
+      <div className="mt-4 rounded-xl border border-current/15 bg-surface p-4 text-ink">
         <div className="flex items-center gap-2 text-base font-bold text-ink">
           <Volume2 className="h-5 w-5 text-brand" aria-hidden="true" />
           <h3>{t.voiceHeading}</h3>
@@ -230,6 +259,19 @@ export function AdvisoryCard({
         <audio
           ref={audioRef}
           preload="none"
+          onLoadedMetadata={event => {
+            const el = event.currentTarget;
+            if (Number.isFinite(el.duration)) {
+              setProgress(prev => ({ ...prev, duration: el.duration }));
+            }
+          }}
+          onTimeUpdate={event => {
+            const el = event.currentTarget;
+            setProgress({
+              current: el.currentTime,
+              duration: Number.isFinite(el.duration) ? el.duration : 0,
+            });
+          }}
           onEnded={() => setPlaybackState('ended')}
           onPause={() => {
             setPlaybackState(prev => (prev === 'playing' ? 'paused' : prev));
@@ -247,7 +289,7 @@ export function AdvisoryCard({
               onClick={handlePlayToggle}
               disabled={refreshingExpiredAudio || voiceLoading}
               aria-pressed={playbackState === 'playing'}
-              className="inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-5 py-3 text-lg font-bold text-white transition-colors hover:bg-brand-hover disabled:opacity-70"
+              className="inline-flex min-h-[58px] w-full items-center justify-center gap-3 rounded-xl bg-brand px-5 py-3 text-xl font-bold text-white transition-colors hover:bg-brand-hover disabled:opacity-70"
             >
               {playbackState === 'playing' ? (
                 <Pause className="h-6 w-6 shrink-0" aria-hidden="true" />
@@ -258,6 +300,20 @@ export function AdvisoryCard({
               )}
               <span>{buttonLabel}</span>
             </button>
+
+            {progress.duration > 0 && (playbackState === 'playing' || playbackState === 'paused') ? (
+              <div className="space-y-1">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                  <div
+                    className="h-full bg-brand transition-[width] duration-150"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <p className="tabular-nums text-right text-xs font-semibold text-ink-muted">
+                  {formatClockSeconds(progress.current)} / {formatClockSeconds(progress.duration)}
+                </p>
+              </div>
+            ) : null}
 
             {playbackError ? (
               <div
@@ -282,7 +338,7 @@ export function AdvisoryCard({
         ) : null}
       </div>
 
-      <p className="mt-4 text-sm font-medium leading-snug text-current/85">
+      <p className="mt-3.5 text-sm font-medium leading-snug text-current/85">
         {t.advisoryDisclaimer}
       </p>
     </section>

@@ -1,10 +1,11 @@
 import { CalendarClock, ClockAlert, SlidersHorizontal } from 'lucide-react';
-import type { Language, WindowResult } from '../api/types';
+import type { AdvisoryStatus, Language, WindowResult } from '../api/types';
 import type { Translations } from '../i18n/translations';
 import { formatDateTimeInZone, formatTimeInZone, formatTimeZoneShort } from '../utils/format';
 
 interface WalkingWindowCardProps {
   windowResult: WindowResult;
+  advisoryStatus: AdvisoryStatus;
   timeZone: string;
   durationMinutes: number;
   language: Language;
@@ -14,6 +15,7 @@ interface WalkingWindowCardProps {
 
 export function WalkingWindowCard({
   windowResult,
+  advisoryStatus,
   timeZone,
   durationMinutes,
   language,
@@ -29,6 +31,11 @@ export function WalkingWindowCard({
     const showFullStretch =
       windowResult.runStart !== windowResult.start || windowResult.runEnd !== windowResult.end;
 
+    const headlineText =
+      advisoryStatus !== 'favourable'
+        ? t.windowAfterPrefix(startText)
+        : `${startText} – ${endText}`;
+
     return (
       <section
         aria-label={t.windowSectionTitle}
@@ -41,11 +48,14 @@ export function WalkingWindowCard({
           >
             <CalendarClock className="h-6 w-6" strokeWidth={2.2} />
           </div>
-          <div className="min-w-0 flex-1 space-y-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <h2 className="text-base font-bold text-ink-muted">{t.windowSectionTitle}</h2>
-            <p className="tabular-nums text-[26px] font-bold leading-snug text-ink">
+            <p className="tabular-nums text-[26px] font-bold leading-snug text-favourable-ink">
+              {headlineText}
+            </p>
+            <p className="tabular-nums text-lg font-semibold text-ink">
               {startText} – {endText}{' '}
-              <span className="text-lg font-semibold text-ink-muted">({tzShort})</span>
+              <span className="text-base font-medium text-ink-muted">({tzShort})</span>
             </p>
             <p className="text-base text-ink">
               {t.windowDurationLabel}:{' '}
@@ -83,7 +93,7 @@ export function WalkingWindowCard({
         >
           <ClockAlert className="h-6 w-6" strokeWidth={2.2} />
         </div>
-        <div className="min-w-0 flex-1 space-y-2">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <h2 className="text-base font-bold text-ink-muted">{t.windowSectionTitle}</h2>
           <p className="text-xl font-bold leading-snug text-ink">{t.windowNoneHeadline}</p>
           <p className="text-base leading-relaxed text-ink-muted">{t.windowNoneDetail}</p>

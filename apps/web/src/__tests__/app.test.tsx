@@ -149,25 +149,25 @@ describe('Sahaara App', () => {
     await user.click(screen.getByRole('button', { name: /नई दिल्ली/i }));
 
     // Advisory, walking window, readings, and Hindi audio appear
-    expect(await screen.findByText('अभी सैर के लिए हालात अनुकूल दिख रहे हैं')).toBeInTheDocument();
-    expect(screen.getByText('सुझाया गया सैर का समय')).toBeInTheDocument();
+    expect(await screen.findByText('अभी सैर पर जाएं')).toBeInTheDocument();
+    expect(screen.getByText('सैर के लिए बेहतर समय')).toBeInTheDocument();
     expect(screen.getByText('2.5 किमी')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
     expect(screen.getByText('16 °C')).toBeInTheDocument();
     expect(screen.getByText('58 %')).toBeInTheDocument();
 
-    const listenBtn = await screen.findByRole('button', { name: /हिंदी में सलाह सुनें/i });
+    const listenBtn = await screen.findByRole('button', { name: /सलाह सुनें/i });
     await user.click(listenBtn);
     expect(screen.getByRole('button', { name: /रोकें/i })).toHaveAttribute('aria-pressed', 'true');
 
     // Switch to English
     await user.click(screen.getByRole('button', { name: 'English' }));
-    expect(await screen.findByText('Forecast looks favourable for a walk')).toBeInTheDocument();
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('en');
     expect(
       await screen.findByText('The forecast looks more favourable for walking.'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/10:00 am – 10:30 am/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/10:00 am – 10:30 am/i).length).toBeGreaterThan(0);
   });
 
   it('preserves valid zeroes across temperature, visibility, AQI, and humidity', async () => {
@@ -207,14 +207,15 @@ describe('Sahaara App', () => {
     expect(screen.getByText('0 %')).toBeInTheDocument();
     expect(screen.getByText('0 km/h')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.getByText(/Consider planning your walk for later/i)).toBeInTheDocument();
+    expect(screen.getByText('Wait for later')).toBeInTheDocument();
+    expect(screen.getByText(/Walk after 10:00 am/i)).toBeInTheDocument();
   });
 
   it.each<[AdvisoryStatus, string]>([
-    ['favourable', 'Forecast looks favourable for a walk'],
-    ['caution', 'Review conditions before heading out'],
-    ['consider_later', 'Consider planning your walk for later'],
-    ['uncertain', 'Forecast information is incomplete'],
+    ['favourable', 'Walk now'],
+    ['caution', 'Be careful'],
+    ['consider_later', 'Wait for later'],
+    ['uncertain', 'Wait — data incomplete'],
   ])('renders %s advisory state with plain language and no safety guarantee', async (status, headline) => {
     const env = makeEnvironment({
       advisory: {
@@ -323,7 +324,7 @@ describe('Sahaara App', () => {
     failEnv = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByText('Forecast looks favourable for a walk')).toBeInTheDocument();
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
     const playBtn = await screen.findByRole('button', { name: /Listen to advisory/i });
     await user.click(playBtn);
 
@@ -376,6 +377,94 @@ describe('Sahaara App', () => {
     expect(await screen.findByText('Recovered guidance text.')).toBeInTheDocument();
   });
 
+  it('renders upcoming hourly outlook strip and highlights the suggested walk window', async () => {
+    const baseHourMs = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+    const h = (offset: number) => new Date(baseHourMs + offset * 3_600_000).toISOString();
+    const env = makeEnvironment({
+      snapshot: {
+        mode: 'live',
+        locationLabel: '28.6,77.2',
+        cellKey: '28.6,77.2',
+        weatherFetchedAt: new Date(baseHourMs).toISOString(),
+        airFetchedAt: new Date(baseHourMs).toISOString(),
+        hours: [
+          {
+            validAt: h(0),
+            temperatureC: 11,
+            humidityPct: 82,
+            dewPointC: 8,
+            windKmh: 4,
+            visibilityM: 350,
+            weatherCode: 45,
+            usAqi: 130,
+            pm25UgM3: 48,
+            pm10UgM3: 62,
+            daylight: true,
+          },
+          {
+            validAt: h(1),
+            temperatureC: 14,
+            humidityPct: 70,
+            dewPointC: 7,
+            windKmh: 5,
+            visibilityM: 750,
+            weatherCode: 2,
+            usAqi: 65,
+            pm25UgM3: 24,
+            pm10UgM3: 32,
+            daylight: true,
+          },
+          {
+            validAt: h(2),
+            temperatureC: 18,
+            humidityPct: 55,
+            dewPointC: 7,
+            windKmh: 6,
+            visibilityM: 2200,
+            weatherCode: 0,
+            usAqi: 38,
+            pm25UgM3: 12,
+            pm10UgM3: 19,
+            daylight: true,
+          },
+        ],
+        sources: ['Open-Meteo Weather API'],
+        limitations: [],
+      },
+      advisory: {
+        status: 'consider_later',
+        reasons: [{ code: 'LOW_VISIBILITY', severity: 'adverse', value: 350, unit: 'm' }],
+        validAt: h(0),
+        mode: 'live',
+        ruleVersion: 'v1',
+      },
+      window: {
+        status: 'FOUND',
+        start: h(2),
+        end: new Date(baseHourMs + 2.5 * 3_600_000).toISOString(),
+        runStart: h(2),
+        runEnd: h(4),
+        evaluatedAt: new Date(baseHourMs).toISOString(),
+        mode: 'live',
+        ruleVersion: 'v1',
+        reasons: [{ code: 'CONTIGUOUS_FAVOURABLE_DAYLIGHT_HOURS', severity: 'info' }],
+      },
+      voiceTemplateId: 'consider_later',
+    });
+
+    const client = createMockClient({
+      initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+      environment: env,
+    });
+
+    render(<App apiClient={client} />);
+
+    expect(await screen.findByText('Next hours outlook')).toBeInTheDocument();
+    expect(screen.getByText('14 °C')).toBeInTheDocument();
+    expect(screen.getByText('18 °C')).toBeInTheDocument();
+    expect(screen.getByText('Suggested')).toBeInTheDocument();
+  });
+
   it('validates and saves walking preferences including comfort temperature range', async () => {
     const user = userEvent.setup();
     const client = createMockClient({
@@ -384,7 +473,7 @@ describe('Sahaara App', () => {
 
     render(<App apiClient={client} />);
 
-    await screen.findByText('Forecast looks favourable for a walk');
+    await screen.findByText('Walk now');
     await user.click(screen.getByRole('button', { name: /Customize walking hours/i }));
 
     const startInput = screen.getByLabelText('Earliest start');

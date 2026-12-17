@@ -49,12 +49,19 @@ export interface Translations {
   retryAudioButton: string;
   windowSectionTitle: string;
   windowFoundHeadline: string;
+  windowAfterPrefix: (timeText: string) => string;
   windowDurationLabel: string;
   windowFullStretchLabel: string;
   windowHourlyCaution: string;
   windowNoneHeadline: string;
   windowNoneDetail: string;
   adjustWalkTimes: string;
+  outlookTitle: string;
+  outlookSubtitle: string;
+  outlookSuggestedTag: string;
+  outlookDaylightOff: string;
+  outlookStatusLabels: Record<AdvisoryStatus, string>;
+  footerScopeNote: string;
   readingsSectionTitle: string;
   visibilityLabel: string;
   aqiLabel: string;
@@ -153,44 +160,45 @@ const hi: Translations = {
   advisories: {
     favourable: {
       badge: 'अनुकूल अनुमान',
-      headline: 'अभी सैर के लिए हालात अनुकूल दिख रहे हैं',
+      headline: 'अभी सैर पर जाएं',
       summary:
         'ताज़ा अनुमान के अनुसार दृश्यता साफ़ और क्षेत्रीय हवा बेहतर है। बाहर निकलने से पहले अपने आसपास की स्थिति ज़रूर देखें।',
     },
     caution: {
-      badge: 'ध्यान से जांचें',
-      headline: 'निकलने से पहले मौसम और हवा ध्यान से देखें',
+      badge: 'सावधानी बरतें',
+      headline: 'सावधानी से जाएं',
       summary:
-        'दृश्यता, हवा की गुणवत्ता या तापमान सबसे आरामदायक सीमा से बाहर हो सकता है। नीचे कारण पढ़ें और सोच-समझकर निर्णय लें।',
+        'दृश्यता, हवा की गुणवत्ता या तापमान सबसे आरामदायक सीमा से बाहर है। बाहर जाने से पहले नीचे मुख्य कारण पढ़ें।',
     },
     consider_later: {
-      badge: 'बाद में विचार करें',
-      headline: 'अभी सैर के लिए हालात कम अनुकूल हैं',
+      badge: 'इंतज़ार बेहतर',
+      headline: 'अभी रुकें, बाद में जाएं',
       summary:
-        'इस समय कोहरे/कम दृश्यता या उच्च क्षेत्रीय वायु प्रदूषण का अनुमान है। यदि संभव हो तो बाद के समय सैर पर विचार करें।',
+        'इस समय कोहरे/कम दृश्यता या उच्च क्षेत्रीय वायु प्रदूषण का अनुमान है। बाद के साफ़ समय में सैर करना बेहतर हो सकता है।',
     },
     uncertain: {
       badge: 'जानकारी अधूरी',
-      headline: 'मौसम या हवा की पूरी जानकारी उपलब्ध नहीं है',
+      headline: 'अभी रुकें — जानकारी अधूरी है',
       summary:
-        'कुछ ज़रूरी मौसम या वायु डेटा उपलब्ध या ताज़ा नहीं है, इसलिए अभी अनुकूल स्थिति का सुझाव नहीं दिया जा सकता।',
+        'मौसम या हवा की पूरी या ताज़ा जानकारी उपलब्ध नहीं है, इसलिए अभी अनुकूल स्थिति का सुझाव नहीं दिया जा सकता।',
     },
   },
-  voiceHeading: 'बोलकर सलाह सुनें',
-  listenButton: 'हिंदी में सलाह सुनें',
+  voiceHeading: 'हिंदी में बोलकर सलाह',
+  listenButton: 'सलाह सुनें',
   pauseButton: 'रोकें',
   resumeButton: 'जारी रखें',
   replayButton: 'दोबारा सुनें',
   loadingVoice: 'आवाज़ तैयार हो रही है…',
   voiceTextFallbackNote:
-    'इस समय ऑडियो फ़ाइल उपलब्ध नहीं है, लेकिन पूरा संदेश ऊपर स्पष्ट लिखा है।',
+    'लोकल मोड में ऑडियो उपलब्ध नहीं है (लाइव AWS पर Amazon Polly की आवाज़ चलती है)। पूरा संदेश ऊपर पढ़ें।',
   voiceUnavailableNote:
     'ऑडियो अभी उपलब्ध नहीं है। आप ऊपर दिया पूरा संदेश पढ़ सकते हैं।',
   voicePlaybackFailed: 'ऑडियो चल नहीं सका। कृपया दोबारा प्रयास करें या ऊपर संदेश पढ़ें।',
   voiceUrlExpiredNote: 'ऑडियो लिंक की समय-सीमा समाप्त हो गई थी, नया ऑडियो लाया जा रहा है…',
   retryAudioButton: 'ऑडियो फिर से चलाएं',
-  windowSectionTitle: 'सुझाया गया सैर का समय',
+  windowSectionTitle: 'सैर के लिए बेहतर समय',
   windowFoundHeadline: 'सुझाया गया समय',
+  windowAfterPrefix: timeText => `${timeText} के बाद सैर करें`,
   windowDurationLabel: 'चली जाने वाली अवधि',
   windowFullStretchLabel: 'पूरा अनुकूल दिन का समय',
   windowHourlyCaution:
@@ -199,6 +207,18 @@ const hi: Translations = {
   windowNoneDetail:
     'अगले 24 घंटों में आपकी चुनी हुई समय-सीमा के अंदर लगातार 2+ घंटे दिन के उजाले में साफ़ दृश्यता (≥ 1,000 मी) और बेहतर US AQI (≤ 50) नहीं मिला।',
   adjustWalkTimes: 'सैर का समय बदलें',
+  outlookTitle: 'आने वाले घंटों का अनुमान',
+  outlookSubtitle: 'अगले कुछ घंटों में कोहरा, हवा और तापमान का बदलाव',
+  outlookSuggestedTag: 'सुझाया समय',
+  outlookDaylightOff: 'सूर्योदय से पहले / बाद',
+  outlookStatusLabels: {
+    favourable: 'अनुकूल',
+    caution: 'सावधानी',
+    consider_later: 'रुकें',
+    uncertain: 'अधूरा',
+  },
+  footerScopeNote:
+    'सहारा केवल मौसम व हवा के अनुमान पर आधारित मार्गदर्शन देता है — यह कोई चिकित्सा, आपातकालीन या बैकग्राउंड ट्रैकिंग सेवा नहीं है।',
   readingsSectionTitle: 'मौसम और हवा का अनुमान',
   visibilityLabel: 'दृश्यता',
   aqiLabel: 'क्षेत्रीय US AQI',
@@ -305,45 +325,46 @@ const en: Translations = {
     'Environmental planning aid only — does not guarantee safety or provide medical or emergency advice.',
   advisories: {
     favourable: {
-      badge: 'Favourable',
-      headline: 'Forecast looks favourable for a walk',
+      badge: 'Favourable forecast',
+      headline: 'Walk now',
       summary:
-        'Forecast visibility is clear and regional air quality is lower right now. Check the streets and sky around you before heading out.',
+        'Forecast visibility is clear and regional air quality is lower right now. Still check the streets and sky around you before stepping out.',
     },
     caution: {
       badge: 'Use caution',
-      headline: 'Review conditions before heading out',
+      headline: 'Be careful',
       summary:
         'Visibility, regional air quality, or temperature falls outside the most comfortable range. Check the details below before deciding when to walk.',
     },
     consider_later: {
-      badge: 'Consider later',
-      headline: 'Consider planning your walk for later',
+      badge: 'Less favourable',
+      headline: 'Wait for later',
       summary:
-        'Forecast visibility is low or regional air pollution is high right now. Waiting for a clearer period may be more comfortable.',
+        'Forecast visibility is low or regional air pollution is high right now. Waiting for a clearer period later may be more comfortable.',
     },
     uncertain: {
-      badge: 'Uncertain',
-      headline: 'Forecast information is incomplete',
+      badge: 'Uncertain data',
+      headline: 'Wait — data incomplete',
       summary:
         'Required weather or air-quality data is missing or outdated, so we cannot suggest that conditions are favourable.',
     },
   },
-  voiceHeading: 'Audio guidance',
+  voiceHeading: 'Spoken guidance',
   listenButton: 'Listen to advisory',
   pauseButton: 'Pause',
   resumeButton: 'Resume',
   replayButton: 'Play again',
   loadingVoice: 'Preparing audio…',
   voiceTextFallbackNote:
-    'Audio playback is unavailable in this environment; the full guidance text is shown above.',
+    'Audio playback is unavailable in local mode (Amazon Polly plays on the hosted AWS API). The full guidance text is shown above.',
   voiceUnavailableNote:
     'Audio is unavailable right now. You can read the full guidance text above.',
   voicePlaybackFailed: 'Audio could not play. Try again or read the guidance above.',
   voiceUrlExpiredNote: 'The audio link expired; fetching a fresh clip…',
   retryAudioButton: 'Retry audio',
-  windowSectionTitle: 'Suggested walking time',
+  windowSectionTitle: 'Best time to walk',
   windowFoundHeadline: 'Suggested window',
+  windowAfterPrefix: timeText => `Walk after ${timeText}`,
   windowDurationLabel: 'Walk duration',
   windowFullStretchLabel: 'Full favourable daylight stretch',
   windowHourlyCaution:
@@ -352,6 +373,18 @@ const en: Translations = {
   windowNoneDetail:
     'Over the next 24 hours, no continuous 2+ hour daylight stretch within your chosen schedule meets clear visibility (≥ 1,000 m), regional US AQI (≤ 50), and temperature comfort.',
   adjustWalkTimes: 'Adjust walking hours',
+  outlookTitle: 'Next hours outlook',
+  outlookSubtitle: 'Upcoming fog visibility, air quality, and temperature',
+  outlookSuggestedTag: 'Suggested',
+  outlookDaylightOff: 'Dark hours',
+  outlookStatusLabels: {
+    favourable: 'Walk now',
+    caution: 'Be careful',
+    consider_later: 'Wait',
+    uncertain: 'Uncertain',
+  },
+  footerScopeNote:
+    'Sahaara provides environmental walking guidance only — no medical advice, emergency detection, or background tracking.',
   readingsSectionTitle: 'Forecast conditions',
   visibilityLabel: 'Visibility',
   aqiLabel: 'Regional US AQI',

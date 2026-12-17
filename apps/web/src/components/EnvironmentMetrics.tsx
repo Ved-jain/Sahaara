@@ -123,6 +123,10 @@ export function EnvironmentMetrics({
       ? `${formatNumber(current.pm25UgM3, 1)} µg/m³`
       : null;
 
+  const extraReasons = advisory.reasons
+    .filter(reason => reason.code !== 'FORECAST_WEATHER_CODE')
+    .slice(3);
+
   return (
     <section aria-label={t.readingsSectionTitle} className="space-y-4">
       <div className="rounded-2xl border border-border bg-surface p-5">
@@ -233,21 +237,23 @@ export function EnvironmentMetrics({
         ) : null}
       </div>
 
-      {/* Plain-language advisory reasons */}
-      <div className="rounded-2xl border border-border bg-surface p-5">
-        <h3 className="text-lg font-bold text-ink">{t.reasonsHeading}</h3>
-        <ul className="mt-3 space-y-2.5">
-          {advisory.reasons.map((reason, index) => (
-            <li
-              key={`${reason.code}-${index}`}
-              className="flex items-start gap-2.5 rounded-xl bg-canvas px-3.5 py-2.5 text-base text-ink"
-            >
-              <ReasonIcon severity={reason.severity} />
-              <span>{describeReason(reason, language)}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      {/* Overflow advisory reasons beyond the three primary reasons shown in the verdict card */}
+      {extraReasons.length > 0 ? (
+        <div className="rounded-2xl border border-border bg-surface p-5">
+          <h3 className="text-lg font-bold text-ink">{t.reasonsHeading}</h3>
+          <ul className="mt-3 space-y-2.5">
+            {extraReasons.map((reason, index) => (
+              <li
+                key={`${reason.code}-${index}`}
+                className="flex items-start gap-2.5 rounded-xl bg-canvas px-3.5 py-2.5 text-base text-ink"
+              >
+                <ReasonIcon severity={reason.severity} />
+                <span>{describeReason(reason, language)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

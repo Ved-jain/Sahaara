@@ -113,19 +113,18 @@ export function LocationPanel({
   return (
     <section aria-label={t.locationSectionLabel} className="space-y-3">
       {selectedLocation ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4">
-          <div className="flex min-w-0 items-start gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border bg-surface px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div
-              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"
               aria-hidden="true"
             >
               <MapPin className="h-5 w-5" strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-ink-muted">{t.locationSectionLabel}</p>
-              <p className="break-words text-lg font-bold text-ink">{displayName}</p>
+              <p className="break-words text-lg font-bold leading-tight text-ink">{displayName}</p>
               {displayCell ? (
-                <p className="tabular-nums text-sm text-ink-muted">
+                <p className="tabular-nums text-xs font-medium text-ink-muted">
                   {t.gridLabel}: <span translate="no">{displayCell}</span>
                 </p>
               ) : null}
@@ -138,7 +137,7 @@ export function LocationPanel({
               onClick={onRefresh}
               disabled={isLoadingEnvironment}
               aria-busy={isLoadingEnvironment}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 text-base font-semibold text-ink transition-colors hover:bg-surface-subtle disabled:opacity-60"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 text-base font-semibold text-ink transition-colors hover:bg-surface-subtle disabled:opacity-60"
             >
               <RefreshCw
                 className={`h-5 w-5 ${isLoadingEnvironment ? 'animate-spin' : ''}`}
@@ -151,7 +150,7 @@ export function LocationPanel({
               type="button"
               aria-expanded={pickerOpen}
               onClick={onTogglePicker}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-soft px-4 text-base font-semibold text-brand transition-colors hover:bg-[#D5E6F5]"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#D5E6F5]"
             >
               {pickerOpen ? (
                 <>
