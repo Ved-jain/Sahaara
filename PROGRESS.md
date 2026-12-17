@@ -34,8 +34,8 @@ Backend and AWS infrastructure.
 
 #### Pending owner and integration checks
 
-- Deployment is pending. The `sahaara` AWS profile is verified in Sydney. SAM CLI, the frontend HTTPS origin, and the pre-deployment cost estimate remain pending. No resources were created.
-- Follow the README to verify Polly availability, then deploy once costs are approved. After deployment, verify DynamoDB and the hourly refresh, play real Polly audio on a phone, and obtain fluent Hindi review. Local fallback was exercised. Hosted audio and phone playback remain pending.
+- Initial deployment is complete. The hosted frontend origin and physical-phone test remain pending.
+- After Ved publishes the frontend, update `FrontendOrigin`, test the full flow and Polly playback on a physical phone, and obtain fluent Hindi review.
 - Teammate can integrate against the local HTTP contract now. The next milestone adds foreground walking and the labelled simulation after day-one backend integration.
 
 ### AWS Agent Toolkit
@@ -52,12 +52,19 @@ Backend and AWS infrastructure.
 
 - Published the initial backend and infrastructure to `main` in commit [`452536b`](https://github.com/sakettt114/Sahaara/commit/452536b782e87185dd771b26df03f1509de597db). Updated the README to describe the team responsibilities and shared API contract, and ran `npm run check` before publishing.
 
+### Sydney deployment · December 17
+
+- Deployed `sahaara-demo` with SAM CLI 1.175.0 in `ap-southeast-2`. The CloudFormation stack reached `CREATE_COMPLETE`.
+- API base URL is `https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1`. Browser CORS currently allows `http://localhost:5173`.
+- Verified through the HTTPS API: CORS, protected routes, device creation, 72 forecast hours for the Delhi test cell, advisory and walking-window responses, DynamoDB cache reuse, and a 41,660-byte Hindi MP3 served through a signed S3 URL. The observed result was `consider_later` and `NO_FAVOURABLE_WINDOW`.
+- Confirmed the hourly EventBridge rule is enabled and invoked its Lambda once with a scheduled event. It reported one cell and zero failures. AWS reported an active Free plan with USD 100 in remaining credits during preflight. The four-day demo estimate was about USD 3 before credits for 10,000 API requests, including a USD 2 allowance for logs, storage, events, and transfer.
+
 ## Ved
 
 Frontend and integration.
 
 - Start with [the API contract](docs/api.md). From the repository root, run `npm ci` and `npm run dev:api`. The local base URL is `http://localhost:3001/v1`. The backend permits the default frontend origin `http://localhost:5173` and can be started with `FRONTEND_ORIGIN` set to a different origin.
-- Create an adult device via `POST /devices`, then send its bearer token with preference, forecast, and voice requests. The local API uses real Open-Meteo data and returns the Hindi text fallback for voice. Hosted AWS audio and a deployment URL are pending.
+- Create an adult device via `POST /devices`, then send its bearer token with preference, forecast, and voice requests. The local API uses real Open-Meteo data and returns the Hindi text fallback for voice. For live AWS audio and integration, set the API base to `https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1` while serving the frontend from `http://localhost:5173`.
 - Develop frontend changes on a branch from `main`. If the UI needs a contract change, record it here and coordinate with Saket before changing shared types or backend routes.
 
 Log frontend progress here as work is completed.

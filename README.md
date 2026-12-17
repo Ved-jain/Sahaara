@@ -18,6 +18,12 @@ npm run dev:api
 
 The frontend contract is in [docs/api.md](docs/api.md). The development origin defaults to `http://localhost:5173`. Set `FRONTEND_ORIGIN` and `PORT` when using a different dev origin or API port. The backend accepts only adult device creation at this milestone. Shared walks, pairing and Telegram are later milestones.
 
+## Hosted demo API
+
+Base URL: `https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1`
+
+The Sydney demo currently allows browser requests from `http://localhost:5173`. Ved can integrate from that origin now. When the frontend is hosted, pass its exact HTTPS origin to the stack as `FrontendOrigin`. See [the API contract](docs/api.md) for onboarding and request examples.
+
 ## How it fits together
 
 - **API Gateway HTTP API** provides public HTTPS, browser CORS and aggregate route throttling. It forwards API v2 requests to Lambda. The forecast route uses a deliberately low sustained rate plus a burst allowance for this small demo.

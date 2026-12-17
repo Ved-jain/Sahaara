@@ -1,6 +1,6 @@
 # Day-one API contract
 
-Local base URL is `http://localhost:3001/v1`. Hosted base URL is the SAM stack output `ApiUrl`, which already ends in `/v1`. Request and response bodies are JSON. Success is `{data, requestId}`. Errors are `{error:{code,message}, requestId}`. Onboard on 401. Retry 429 with backoff. Gateway-generated responses, including throttling, may have a different envelope.
+Local base URL is `http://localhost:3001/v1`. The Sydney demo base URL is `https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1`. Both URLs already end in `/v1`. The Sydney demo allows browser requests from `http://localhost:5173` during frontend development. Request and response bodies are JSON. Success is `{data, requestId}`. Errors are `{error:{code,message}, requestId}`. Onboard on 401. Retry 429 with backoff. Gateway-generated responses, including throttling, may have a different envelope.
 
 | Request | Input | Success data |
 | --- | --- | --- |
