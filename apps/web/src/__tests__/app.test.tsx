@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AirBaseline } from '../api/baseline';
 import { ApiClientError, type SahaaraApiClient } from '../api/client';
 import type {
   AdvisoryStatus,
@@ -140,7 +141,7 @@ describe('Sahaara App', () => {
     const user = userEvent.setup();
     const client = createMockClient();
 
-    render(<App apiClient={client} />);
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     // First-run location picker appears in Hindi by default
     expect(await screen.findByText('अपना सैर क्षेत्र चुनें')).toBeInTheDocument();
@@ -200,7 +201,7 @@ describe('Sahaara App', () => {
       environment: env,
     });
 
-    render(<App apiClient={client} />);
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     expect(await screen.findByText('0 m')).toBeInTheDocument();
     expect(screen.getByText('0 °C')).toBeInTheDocument();
@@ -233,7 +234,7 @@ describe('Sahaara App', () => {
       environment: env,
     });
 
-    render(<App apiClient={client} />);
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
     expect(await screen.findByText(headline)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\bsafe to walk\b/i);
   });
@@ -285,7 +286,7 @@ describe('Sahaara App', () => {
       }),
     });
 
-    render(<App apiClient={client} />);
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     expect(await screen.findByText('No favourable window found in your hours')).toBeInTheDocument();
     expect(screen.getByText(/One or more sources are over 90 minutes old/i)).toBeInTheDocument();
@@ -315,7 +316,7 @@ describe('Sahaara App', () => {
       },
     });
 
-    render(<App apiClient={client} />);
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     expect(
       await screen.findByText(/Weather and air-quality sources are temporarily unavailable/i),
@@ -367,7 +368,7 @@ describe('Sahaara App', () => {
       },
     });
 
-    render(<App apiClient={client} />);
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     expect(await screen.findByText('Voice failed transiently')).toBeInTheDocument();
     expect(screen.getAllByText('Fresh')).toHaveLength(2);
@@ -457,12 +458,115 @@ describe('Sahaara App', () => {
       environment: env,
     });
 
-    render(<App apiClient={client} />);
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     expect(await screen.findByText('Next hours outlook')).toBeInTheDocument();
     expect(screen.getByText('14 °C')).toBeInTheDocument();
     expect(screen.getByText('18 °C')).toBeInTheDocument();
     expect(screen.getByText('Suggested')).toBeInTheDocument();
+  });
+
+  it('displays 14-day local AQI comparison and clearest daylight hour under NO_FAVOURABLE_WINDOW', async () => {
+    const baseHourMs = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+    const h = (offset: number) => new Date(baseHourMs + offset * 3_600_000).toISOString();
+    const baseline: AirBaseline = {
+      cellKey: '28.6,77.2',
+      fetchedAt: new Date(baseHourMs).toISOString(),
+      sampleHours: 336,
+      avg14dAqi: 185,
+      min14dAqi: 120,
+      max14dAqi: 265,
+      sameHourAvg14dAqi: 192,
+      todayAvgAqi: 155,
+      avg14dPm25: 88.2,
+    };
+
+    const env = makeEnvironment({
+      snapshot: {
+        mode: 'live',
+        locationLabel: '28.6,77.2',
+        cellKey: '28.6,77.2',
+        weatherFetchedAt: new Date(baseHourMs).toISOString(),
+        airFetchedAt: new Date(baseHourMs).toISOString(),
+        hours: [
+          {
+            validAt: h(0),
+            temperatureC: 16,
+            humidityPct: 60,
+            dewPointC: 8,
+            windKmh: 5,
+            visibilityM: 2500,
+            weatherCode: 1,
+            usAqi: 138,
+            pm25UgM3: 50,
+            pm10UgM3: 70,
+            daylight: true,
+          },
+          {
+            validAt: h(1),
+            temperatureC: 19,
+            humidityPct: 50,
+            dewPointC: 8,
+            windKmh: 8,
+            visibilityM: 4200,
+            weatherCode: 0,
+            usAqi: 126,
+            pm25UgM3: 44,
+            pm10UgM3: 60,
+            daylight: true,
+          },
+        ],
+        sources: ['Open-Meteo Weather API'],
+        limitations: [],
+      },
+      current: {
+        validAt: h(0),
+        temperatureC: 16,
+        humidityPct: 60,
+        dewPointC: 8,
+        windKmh: 5,
+        visibilityM: 2500,
+        weatherCode: 1,
+        usAqi: 138,
+        pm25UgM3: 50,
+        pm10UgM3: 70,
+        daylight: true,
+      },
+      advisory: {
+        status: 'consider_later',
+        reasons: [{ code: 'HIGH_AQI', severity: 'adverse', value: 138, unit: 'US AQI' }],
+        validAt: h(0),
+        mode: 'live',
+        ruleVersion: 'v1',
+      },
+      window: {
+        status: 'NO_FAVOURABLE_WINDOW',
+        evaluatedAt: new Date(baseHourMs).toISOString(),
+        mode: 'live',
+        ruleVersion: 'v1',
+        reasons: [
+          { code: 'NO_CONTIGUOUS_FAVOURABLE_DAYLIGHT_HOURS_WITHIN_PREFERENCES', severity: 'info' },
+        ],
+      },
+      voiceTemplateId: 'consider_later',
+    });
+
+    const client = createMockClient({
+      initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+      environment: env,
+    });
+
+    render(<App apiClient={client} fetchBaseline={async () => baseline} />);
+
+    expect(await screen.findByText('Today vs 14-day local AQI average')).toBeInTheDocument();
+    expect(screen.getByText('Cleaner than usual')).toBeInTheDocument();
+    expect(screen.getByText(/47 points below 14-day average/i)).toBeInTheDocument();
+    expect(screen.getByText('185')).toBeInTheDocument();
+    expect(screen.getByText('192')).toBeInTheDocument();
+    expect(screen.getByText('155')).toBeInTheDocument();
+    expect(screen.getByText('120–265')).toBeInTheDocument();
+    expect(screen.getByText(/clearest daylight hour ahead/i)).toBeInTheDocument();
+    expect(screen.getByText(/126 US AQI/i)).toBeInTheDocument();
   });
 
   it('validates and saves walking preferences including comfort temperature range', async () => {
@@ -471,7 +575,7 @@ describe('Sahaara App', () => {
       initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
     });
 
-    render(<App apiClient={client} />);
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     await screen.findByText('Walk now');
     await user.click(screen.getByRole('button', { name: /Customize walking hours/i }));

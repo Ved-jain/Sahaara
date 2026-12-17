@@ -55,7 +55,20 @@ export interface Translations {
   windowHourlyCaution: string;
   windowNoneHeadline: string;
   windowNoneDetail: string;
+  windowRelativeBest: (timeText: string, aqi: number, visText: string, avgText: string) => string;
   adjustWalkTimes: string;
+  baselineTitle: string;
+  baselineAvgLabel: string;
+  baselineSameHourLabel: string;
+  baselineTodayAvgLabel: string;
+  baselineRangeLabel: string;
+  baselineBetterTag: string;
+  baselineTypicalTag: string;
+  baselineWorseTag: string;
+  baselineBetterText: (delta: number, pct: number) => string;
+  baselineWorseText: (delta: number, pct: number) => string;
+  baselineTypicalText: string;
+  baselineIndiaNote: string;
   outlookTitle: string;
   outlookSubtitle: string;
   outlookSuggestedTag: string;
@@ -206,7 +219,23 @@ const hi: Translations = {
   windowNoneHeadline: 'आज चुने हुए समय में अनुकूल अंतराल नहीं मिला',
   windowNoneDetail:
     'अगले 24 घंटों में आपकी चुनी हुई समय-सीमा के अंदर लगातार 2+ घंटे दिन के उजाले में साफ़ दृश्यता (≥ 1,000 मी) और बेहतर US AQI (≤ 50) नहीं मिला।',
+  windowRelativeBest: (timeText, aqi, visText, avgText) =>
+    `प्रोटोटाइप नियम v1 (≤ 50 US AQI) के तहत कोई समय नहीं मिला। इस क्षेत्र के 14-दिन के औसत (${avgText}) की तुलना में आगे सबसे साफ़ दिन का समय ${timeText} (${aqi} US AQI, दृश्यता ${visText}) है।`,
   adjustWalkTimes: 'सैर का समय बदलें',
+  baselineTitle: 'आज का AQI बनाम 14-दिन का स्थानीय औसत',
+  baselineAvgLabel: '14-दिन का औसत',
+  baselineSameHourLabel: 'इस समय का औसत',
+  baselineTodayAvgLabel: 'आज का औसत',
+  baselineRangeLabel: '14-दिन की सीमा',
+  baselineBetterTag: 'सामान्य से बेहतर',
+  baselineTypicalTag: 'सामान्य स्तर के आसपास',
+  baselineWorseTag: 'सामान्य से अधिक प्रदूषण',
+  baselineBetterText: (delta, pct) =>
+    `14-दिन के औसत से ${Math.abs(delta)} अंक कम (${Math.abs(pct)}% साफ़)`,
+  baselineWorseText: (delta, pct) => `14-दिन के औसत से +${delta} अंक अधिक (+${pct}%)`,
+  baselineTypicalText: 'पिछले 14 दिनों के सामान्य स्तर के आसपास',
+  baselineIndiaNote:
+    'भारत के कई शहरों में सर्दियों में 120–150+ AQI सामान्य रहता है। प्रोटोटाइप नियम v1 (≤ 50 / > 100) कठोर मानक उपयोग करता है, इसलिए 14-दिन के औसत से तुलना करने पर आज की वास्तविक स्थिति बेहतर समझ आती है।',
   outlookTitle: 'आने वाले घंटों का अनुमान',
   outlookSubtitle: 'अगले कुछ घंटों में कोहरा, हवा और तापमान का बदलाव',
   outlookSuggestedTag: 'सुझाया समय',
@@ -372,7 +401,24 @@ const en: Translations = {
   windowNoneHeadline: 'No favourable window found in your hours',
   windowNoneDetail:
     'Over the next 24 hours, no continuous 2+ hour daylight stretch within your chosen schedule meets clear visibility (≥ 1,000 m), regional US AQI (≤ 50), and temperature comfort.',
+  windowRelativeBest: (timeText, aqi, visText, avgText) =>
+    `Under prototype rule v1 (≤ 50 US AQI), no window qualified. Relative to this area’s 14-day average (${avgText}), the clearest daylight hour ahead is ${timeText} (${aqi} US AQI, ${visText} visibility).`,
   adjustWalkTimes: 'Adjust walking hours',
+  baselineTitle: 'Today vs 14-day local AQI average',
+  baselineAvgLabel: '14-day avg',
+  baselineSameHourLabel: 'Typical at this hour',
+  baselineTodayAvgLabel: 'Today’s avg',
+  baselineRangeLabel: '14-day range',
+  baselineBetterTag: 'Cleaner than usual',
+  baselineTypicalTag: 'Near typical level',
+  baselineWorseTag: 'Higher than usual',
+  baselineBetterText: (delta, pct) =>
+    `${Math.abs(delta)} points below 14-day average (${Math.abs(pct)}% cleaner)`,
+  baselineWorseText: (delta, pct) =>
+    `+${delta} points above 14-day average (+${pct}%)`,
+  baselineTypicalText: 'Within the area’s usual 14-day AQI range',
+  baselineIndiaNote:
+    'In many Indian winter cities, 120–150+ US AQI is common. Prototype rule v1 uses strict ≤ 50 / > 100 cutoffs; comparing with the 14-day local average shows whether today is cleaner or worse than usual.',
   outlookTitle: 'Next hours outlook',
   outlookSubtitle: 'Upcoming fog visibility, air quality, and temperature',
   outlookSuggestedTag: 'Suggested',

@@ -8,6 +8,7 @@ import {
   Thermometer,
   Wind,
 } from 'lucide-react';
+import { compareAqiToBaseline, type AirBaseline } from '../api/baseline';
 import type { AdvisoryResult, ComfortRange, HourlyReading, Language, Reason } from '../api/types';
 import { describeReason, type Translations } from '../i18n/translations';
 import {
@@ -20,6 +21,7 @@ import {
 interface EnvironmentMetricsProps {
   current: HourlyReading | null;
   advisory: AdvisoryResult;
+  baseline: AirBaseline | null;
   comfort: ComfortRange | null;
   weatherFresh: boolean;
   airFresh: boolean;
@@ -81,6 +83,7 @@ function ReasonIcon({ severity }: { severity: Reason['severity'] }) {
 export function EnvironmentMetrics({
   current,
   advisory,
+  baseline,
   comfort,
   weatherFresh,
   airFresh,
@@ -126,6 +129,15 @@ export function EnvironmentMetrics({
   const extraReasons = advisory.reasons
     .filter(reason => reason.code !== 'FORECAST_WEATHER_CODE')
     .slice(3);
+
+  const comparisonAqi =
+    hasNumericValue(current?.usAqi) && current.usAqi >= 0
+      ? current.usAqi
+      : baseline?.todayAvgAqi ?? null;
+  const baselineComparison =
+    baseline && comparisonAqi !== null
+      ? compareAqiToBaseline(comparisonAqi, baseline.avg14dAqi)
+      : null;
 
   return (
     <section aria-label={t.readingsSectionTitle} className="space-y-4">
@@ -234,6 +246,74 @@ export function EnvironmentMetrics({
               </div>
             ) : null}
           </dl>
+        ) : null}
+
+        {baseline ? (
+          <div className="mt-4 rounded-xl border border-border bg-canvas p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-ink">{t.baselineTitle}</h3>
+              {baselineComparison ? (
+                <span
+                  className={`rounded-lg px-2.5 py-1 text-xs font-bold sm:text-sm ${
+                    baselineComparison.band === 'better'
+                      ? 'bg-favourable-bg text-favourable-ink'
+                      : baselineComparison.band === 'worse'
+                        ? 'bg-consider-bg text-consider-ink'
+                        : 'bg-uncertain-bg text-uncertain-ink'
+                  }`}
+                >
+                  {baselineComparison.band === 'better'
+                    ? t.baselineBetterTag
+                    : baselineComparison.band === 'worse'
+                      ? t.baselineWorseTag
+                      : t.baselineTypicalTag}
+                </span>
+              ) : null}
+            </div>
+
+            {baselineComparison ? (
+              <p className="mt-1.5 text-base font-semibold text-ink">
+                {baselineComparison.band === 'better'
+                  ? t.baselineBetterText(baselineComparison.deltaAqi, baselineComparison.deltaPct)
+                  : baselineComparison.band === 'worse'
+                    ? t.baselineWorseText(baselineComparison.deltaAqi, baselineComparison.deltaPct)
+                    : t.baselineTypicalText}
+              </p>
+            ) : null}
+
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <div>
+                <dt className="font-medium text-ink-muted">{t.baselineAvgLabel}</dt>
+                <dd className="tabular-nums text-base font-bold text-ink">
+                  {baseline.avg14dAqi}
+                </dd>
+              </div>
+              {baseline.sameHourAvg14dAqi !== null ? (
+                <div>
+                  <dt className="font-medium text-ink-muted">{t.baselineSameHourLabel}</dt>
+                  <dd className="tabular-nums text-base font-bold text-ink">
+                    {baseline.sameHourAvg14dAqi}
+                  </dd>
+                </div>
+              ) : null}
+              {baseline.todayAvgAqi !== null ? (
+                <div>
+                  <dt className="font-medium text-ink-muted">{t.baselineTodayAvgLabel}</dt>
+                  <dd className="tabular-nums text-base font-bold text-ink">
+                    {baseline.todayAvgAqi}
+                  </dd>
+                </div>
+              ) : null}
+              <div>
+                <dt className="font-medium text-ink-muted">{t.baselineRangeLabel}</dt>
+                <dd className="tabular-nums text-base font-bold text-ink">
+                  {baseline.min14dAqi}–{baseline.max14dAqi}
+                </dd>
+              </div>
+            </dl>
+
+            <p className="mt-3 text-xs leading-relaxed text-ink-muted">{t.baselineIndiaNote}</p>
+          </div>
         ) : null}
       </div>
 

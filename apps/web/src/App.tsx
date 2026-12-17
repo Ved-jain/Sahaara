@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fetchAirQualityBaseline, type AirBaseline } from './api/baseline';
 import {
   ApiClientError,
   createApiClient,
@@ -89,10 +90,17 @@ function displayForCoordinates(
 
 export interface AppProps {
   apiClient?: SahaaraApiClient;
+  fetchBaseline?: (coords: Coordinates, timeZone: string) => Promise<AirBaseline | null>;
 }
 
-export function App({ apiClient: injectedClient }: AppProps = {}) {
+export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {}) {
   const client = useMemo(() => injectedClient ?? createApiClient(), [injectedClient]);
+  const loadBaselineFn = useMemo(
+    () =>
+      fetchBaseline ??
+      ((coords: Coordinates, timeZone: string) => fetchAirQualityBaseline(coords, timeZone)),
+    [fetchBaseline],
+  );
 
   const [language, setLanguage] = useState<Language>(() => loadStoredLanguage() ?? 'hi');
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
@@ -109,6 +117,7 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
   const [voice, setVoice] = useState<VoiceResponse | null>(null);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceFetchError, setVoiceFetchError] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState<AirBaseline | null>(null);
 
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
@@ -119,6 +128,7 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
 
   const envSeqRef = useRef(0);
   const voiceSeqRef = useRef(0);
+  const baselineSeqRef = useRef(0);
   const prefsRef = useRef(preferences);
   prefsRef.current = preferences;
   const languageRef = useRef(language);
@@ -161,6 +171,17 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
     [client],
   );
 
+  const refreshBaseline = useCallback(
+    async (coords: Coordinates, timeZone: string) => {
+      const seq = ++baselineSeqRef.current;
+      const result = await loadBaselineFn(coords, timeZone).catch(() => null);
+      if (seq === baselineSeqRef.current) {
+        setBaseline(result);
+      }
+    },
+    [loadBaselineFn],
+  );
+
   const loadEnvironment = useCallback(
     async (coords?: Coordinates | null) => {
       const seq = ++envSeqRef.current;
@@ -172,6 +193,10 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
         setEnvironment(result);
         setNowMs(Date.now());
         void fetchVoice(result.voiceTemplateId, languageRef.current);
+        const baselineCoords = coords ?? prefsRef.current.location;
+        if (baselineCoords) {
+          void refreshBaseline(baselineCoords, prefsRef.current.timeZone);
+        }
       } catch (error) {
         if (seq !== envSeqRef.current) return;
         setEnvError(formatApiError(error, TRANSLATIONS[languageRef.current]));
@@ -181,7 +206,7 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
         }
       }
     },
-    [client, fetchVoice],
+    [client, fetchVoice, refreshBaseline],
   );
 
   // Initial bootstrap: read server preferences and restore previous location if present
@@ -258,6 +283,7 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
     setPickerOpen(false);
     setEnvError(null);
     setEnvironment(null);
+    setBaseline(null);
     setLoadingEnv(true);
     setVoice(null);
 
@@ -407,6 +433,11 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
             <WalkingWindowCard
               windowResult={environment.window}
               advisoryStatus={environment.advisory.status}
+              hours={environment.snapshot.hours}
+              validAt={environment.advisory.validAt}
+              baseline={baseline}
+              weatherFresh={weatherFresh}
+              airFresh={airFresh}
               timeZone={preferences.timeZone}
               durationMinutes={preferences.durationMinutes}
               language={language}
@@ -429,6 +460,7 @@ export function App({ apiClient: injectedClient }: AppProps = {}) {
             <EnvironmentMetrics
               current={environment.current}
               advisory={environment.advisory}
+              baseline={baseline}
               comfort={preferences.comfort}
               weatherFresh={weatherFresh}
               airFresh={airFresh}
