@@ -80,9 +80,14 @@ Frontend and integration.
   - Walking window card (`WalkingWindowCard`) converting UTC boundaries to `preferences.timeZone` via `Intl.DateTimeFormat`, handling `NO_FAVOURABLE_WINDOW` explicitly, and linking to an expandable `PreferencesPanel` (`start`, `end`, `durationMinutes`, `timeZone`, optional `comfort` bounds).
   - Environmental readings and freshness (`EnvironmentMetrics`, `FreshnessAndSources`) displaying visibility, regional US AQI (with US vs India CPCB distinction), temperature, humidity, plain-language `advisory.reasons`, independent `weatherFetchedAt` / `airFetchedAt` timestamps (`> 90 min` stale detection), partial-source alerts, and limitations.
 
+- **Mobile-first UX & elderly-readability pass**:
+  - Updated primary advisory hero (`AdvisoryCard`) to lead with unambiguous action guidance (**Walk now / Be careful / Wait for later / Wait — data incomplete** in Hindi & English without false safety guarantees), inline plain-language reasons right inside the first viewport, a larger `>= 58px` Play/Pause button with audio playback progress indicator, and a slimmed area bar (`LocationPanel`).
+  - Updated `WalkingWindowCard` to present `Walk after <time>` / `<time> के बाद सैर करें` when current conditions advise waiting, and added `HourlyOutlook` displaying the next 6 upcoming forecast hours in the user’s timezone with suggested-window highlighting.
+  - Added explicit scope footer note clarifying Sahaara is an environmental walking aid with no medical, emergency, or background tracking features.
+
 #### Verified
 
-- `npm run check` passed: ESLint (`0` errors), root + `apps/web` TypeScript checks, `tests/backend.test.ts` (`8/8` passing), Vitest + Testing Library frontend suite (`apps/web/src/__tests__/client.test.ts` `5/5` + `apps/web/src/__tests__/app.test.tsx` `10/10` = `15/15` passing), esbuild Lambda bundle (`dist/lambda.cjs`), and Vite production build (`apps/web/dist`).
+- `npm run check` passed: ESLint (`0` errors), root + `apps/web` TypeScript checks, `tests/backend.test.ts` (`8/8` passing), Vitest + Testing Library frontend suite (`apps/web/src/__tests__/client.test.ts` `5/5` + `apps/web/src/__tests__/app.test.tsx` `11/11` = `16/16` passing), esbuild Lambda bundle (`dist/lambda.cjs`), and Vite production build (`apps/web/dist`).
 - Verified live integration with `npm run dev:api` (`http://localhost:3001/v1`) and headless Edge mobile viewport (`390×844`): onboarding, Delhi (`28.6,77.2`) Open-Meteo data (`consider_later`, `NO_FAVOURABLE_WINDOW`), Hindi text fallback without broken audio controls, Hindi/English switching, zero horizontal overflow (`scrollWidth === 390`), and `>= 48px` minimum button heights.
 - Verified live integration against Saket’s Sydney demo API (`https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1`, origin `http://localhost:5173`): onboarding, preference sync, cached forecast retrieval, `available` Hindi Polly response (`41,660`-byte `audio/mpeg` S3 `GET` returning `200 OK`), and rendered `Listen to advisory` control at `390×844`. Note: `HEAD` on S3 presigned `GetObject` URLs returns `403` by design; `<audio>` playback uses `GET`.
 
