@@ -1,0 +1,457 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ApiClientError,
+  createApiClient,
+  type SahaaraApiClient,
+} from './api/client';
+import type {
+  Coordinates,
+  EnvironmentResponse,
+  Language,
+  Preferences,
+  PreferencesPatch,
+  SavedLocationDisplay,
+  VoiceResponse,
+  VoiceTemplateId,
+} from './api/types';
+import { AdvisoryCard } from './components/AdvisoryCard';
+import { EnvironmentMetrics } from './components/EnvironmentMetrics';
+import { FreshnessAndSources } from './components/FreshnessAndSources';
+import { HeaderBar } from './components/HeaderBar';
+import { LocationPanel } from './components/LocationPanel';
+import { PreferencesPanel } from './components/PreferencesPanel';
+import { DashboardSkeleton, ErrorBanner } from './components/StatusFeedback';
+import { WalkingWindowCard } from './components/WalkingWindowCard';
+import { CITY_PRESETS, type CityPreset } from './data/presets';
+import { TRANSLATIONS, type Translations } from './i18n/translations';
+import { isSourceFresh, roundCoarseCoordinate } from './utils/format';
+import {
+  loadSavedLocationDisplay,
+  loadStoredLanguage,
+  saveLocationDisplay,
+  saveStoredLanguage,
+} from './utils/storage';
+
+const DEFAULT_PREFERENCES: Preferences = {
+  version: 0,
+  language: 'hi',
+  location: null,
+  timeZone: 'Asia/Kolkata',
+  start: '06:00',
+  end: '12:00',
+  durationMinutes: 30,
+  comfort: null,
+};
+
+function formatApiError(error: unknown, t: Translations): string {
+  if (error instanceof ApiClientError) {
+    if (error.status === 503 || error.code === 'FORECAST_UNAVAILABLE') return t.error503Message;
+    if (error.status === 429 || error.code === 'RATE_LIMITED') return t.error429Message;
+    if (error.status === 0 || error.code === 'NETWORK_ERROR') return t.errorNetworkMessage;
+    return error.message || t.errorGenericMessage;
+  }
+  return t.errorGenericMessage;
+}
+
+function findMatchingPreset(coords: Coordinates): CityPreset | undefined {
+  return CITY_PRESETS.find(
+    preset =>
+      Math.abs(preset.lat - coords.lat) < 0.06 && Math.abs(preset.lon - coords.lon) < 0.06,
+  );
+}
+
+function displayForCoordinates(
+  coords: Coordinates,
+  source: 'gps' | 'custom',
+): SavedLocationDisplay {
+  const coarseLat = roundCoarseCoordinate(coords.lat);
+  const coarseLon = roundCoarseCoordinate(coords.lon);
+  const preset = findMatchingPreset({ lat: coarseLat, lon: coarseLon });
+  if (preset && source === 'gps') {
+    return {
+      labelEn: `Near ${preset.nameEn}`,
+      labelHi: `${preset.nameHi} के पास`,
+      lat: coarseLat,
+      lon: coarseLon,
+      source,
+    };
+  }
+  const coordText = `${coarseLat.toFixed(1)}, ${coarseLon.toFixed(1)}`;
+  return {
+    labelEn: source === 'gps' ? `Current area (${coordText})` : `Custom area (${coordText})`,
+    labelHi: source === 'gps' ? `वर्तमान क्षेत्र (${coordText})` : `चुना गया क्षेत्र (${coordText})`,
+    lat: coarseLat,
+    lon: coarseLon,
+    source,
+  };
+}
+
+export interface AppProps {
+  apiClient?: SahaaraApiClient;
+}
+
+export function App({ apiClient: injectedClient }: AppProps = {}) {
+  const client = useMemo(() => injectedClient ?? createApiClient(), [injectedClient]);
+
+  const [language, setLanguage] = useState<Language>(() => loadStoredLanguage() ?? 'hi');
+  const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
+  const [selectedLocation, setSelectedLocation] = useState<SavedLocationDisplay | null>(() =>
+    loadSavedLocationDisplay(),
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const [environment, setEnvironment] = useState<EnvironmentResponse | null>(null);
+  const [loadingEnv, setLoadingEnv] = useState(false);
+  const [envError, setEnvError] = useState<string | null>(null);
+  const [bootstrapping, setBootstrapping] = useState(true);
+
+  const [voice, setVoice] = useState<VoiceResponse | null>(null);
+  const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceFetchError, setVoiceFetchError] = useState<string | null>(null);
+
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefsSavedMessage, setPrefsSavedMessage] = useState<string | null>(null);
+  const [prefsSaveError, setPrefsSaveError] = useState<string | null>(null);
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const envSeqRef = useRef(0);
+  const voiceSeqRef = useRef(0);
+  const prefsRef = useRef(preferences);
+  prefsRef.current = preferences;
+  const languageRef = useRef(language);
+  languageRef.current = language;
+
+  const t = TRANSLATIONS[language];
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const fetchVoice = useCallback(
+    async (templateId: VoiceTemplateId, targetLanguage: Language): Promise<VoiceResponse | null> => {
+      const seq = ++voiceSeqRef.current;
+      setVoiceLoading(true);
+      setVoiceFetchError(null);
+      try {
+        const result = await client.getVoice(templateId, targetLanguage);
+        if (seq !== voiceSeqRef.current) return null;
+        setVoice(result);
+        return result;
+      } catch (error) {
+        if (seq !== voiceSeqRef.current) return null;
+        setVoice(null);
+        setVoiceFetchError(formatApiError(error, TRANSLATIONS[targetLanguage]));
+        return null;
+      } finally {
+        if (seq === voiceSeqRef.current) {
+          setVoiceLoading(false);
+        }
+      }
+    },
+    [client],
+  );
+
+  const loadEnvironment = useCallback(
+    async (coords?: Coordinates | null) => {
+      const seq = ++envSeqRef.current;
+      setLoadingEnv(true);
+      setEnvError(null);
+      try {
+        const result = await client.getEnvironment(coords);
+        if (seq !== envSeqRef.current) return;
+        setEnvironment(result);
+        setNowMs(Date.now());
+        void fetchVoice(result.voiceTemplateId, languageRef.current);
+      } catch (error) {
+        if (seq !== envSeqRef.current) return;
+        setEnvError(formatApiError(error, TRANSLATIONS[languageRef.current]));
+      } finally {
+        if (seq === envSeqRef.current) {
+          setLoadingEnv(false);
+        }
+      }
+    },
+    [client, fetchVoice],
+  );
+
+  // Initial bootstrap: read server preferences and restore previous location if present
+  useEffect(() => {
+    let active = true;
+
+    async function bootstrap() {
+      try {
+        const serverPrefs = await client.getPreferences();
+        if (!active) return;
+
+        const storedLang = loadStoredLanguage();
+        const initialLang = storedLang ?? serverPrefs.language;
+        setLanguage(initialLang);
+        languageRef.current = initialLang;
+
+        const storedLocation = loadSavedLocationDisplay();
+        if (serverPrefs.location) {
+          setPreferences(serverPrefs);
+          prefsRef.current = serverPrefs;
+          if (!storedLocation) {
+            const preset = findMatchingPreset(serverPrefs.location);
+            const fallbackDisplay: SavedLocationDisplay = preset
+              ? {
+                  labelEn: preset.nameEn,
+                  labelHi: preset.nameHi,
+                  lat: preset.lat,
+                  lon: preset.lon,
+                  source: 'preset',
+                }
+              : displayForCoordinates(serverPrefs.location, 'custom');
+            setSelectedLocation(fallbackDisplay);
+            saveLocationDisplay(fallbackDisplay);
+          }
+          await loadEnvironment();
+        } else if (storedLocation) {
+          // Local dev store resets on restart; seamlessly re-sync previously selected location
+          const updated = await client.updatePreferences(
+            {
+              language: initialLang,
+              location: { lat: storedLocation.lat, lon: storedLocation.lon },
+            },
+            serverPrefs.version,
+          );
+          if (!active) return;
+          setPreferences(updated);
+          prefsRef.current = updated;
+          await loadEnvironment();
+        } else {
+          setPreferences(serverPrefs);
+          prefsRef.current = serverPrefs;
+        }
+      } catch (error) {
+        if (!active) return;
+        if (loadSavedLocationDisplay()) {
+          setEnvError(formatApiError(error, TRANSLATIONS[languageRef.current]));
+        }
+      } finally {
+        if (active) {
+          setBootstrapping(false);
+        }
+      }
+    }
+
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [client, loadEnvironment]);
+
+  async function applyLocation(display: SavedLocationDisplay, nextTimeZone?: string) {
+    setSelectedLocation(display);
+    saveLocationDisplay(display);
+    setPickerOpen(false);
+    setEnvError(null);
+    setEnvironment(null);
+    setLoadingEnv(true);
+    setVoice(null);
+
+    try {
+      const currentPrefs = prefsRef.current;
+      const patch: PreferencesPatch = {
+        location: { lat: display.lat, lon: display.lon },
+        language: languageRef.current,
+      };
+      if (nextTimeZone && currentPrefs.version === 0) {
+        patch.timeZone = nextTimeZone;
+      }
+      const updated = await client.updatePreferences(patch, currentPrefs.version);
+      setPreferences(updated);
+      prefsRef.current = updated;
+      await loadEnvironment();
+    } catch (error) {
+      setLoadingEnv(false);
+      setEnvError(formatApiError(error, TRANSLATIONS[languageRef.current]));
+    }
+  }
+
+  function handleSelectPreset(preset: CityPreset) {
+    void applyLocation(
+      {
+        labelEn: preset.nameEn,
+        labelHi: preset.nameHi,
+        lat: preset.lat,
+        lon: preset.lon,
+        source: 'preset',
+      },
+      preset.timeZone,
+    );
+  }
+
+  function handleSelectCoordinates(coords: Coordinates, source: 'gps' | 'custom') {
+    const display = displayForCoordinates(coords, source);
+    void applyLocation(display);
+  }
+
+  async function handleLanguageChange(nextLanguage: Language) {
+    if (nextLanguage === language) return;
+    setLanguage(nextLanguage);
+    languageRef.current = nextLanguage;
+    saveStoredLanguage(nextLanguage);
+    setPrefsSavedMessage(null);
+
+    if (environment?.voiceTemplateId) {
+      void fetchVoice(environment.voiceTemplateId, nextLanguage);
+    }
+
+    try {
+      const updated = await client.updatePreferences(
+        { language: nextLanguage },
+        prefsRef.current.version,
+      );
+      setPreferences(updated);
+      prefsRef.current = updated;
+    } catch {
+      // Keep UI language switched locally even if preference sync fails transiently
+    }
+  }
+
+  async function handleSavePreferences(patch: PreferencesPatch) {
+    setSavingPrefs(true);
+    setPrefsSaveError(null);
+    setPrefsSavedMessage(null);
+    try {
+      const updated = await client.updatePreferences(patch, prefsRef.current.version);
+      setPreferences(updated);
+      prefsRef.current = updated;
+      setPrefsSavedMessage(TRANSLATIONS[languageRef.current].prefSavedNote);
+      if (selectedLocation) {
+        await loadEnvironment();
+      }
+    } catch (error) {
+      setPrefsSaveError(formatApiError(error, TRANSLATIONS[languageRef.current]));
+    } finally {
+      setSavingPrefs(false);
+    }
+  }
+
+  function handleRefresh() {
+    if (!selectedLocation) return;
+    void loadEnvironment();
+  }
+
+  function handleOpenPreferencesFromWindow() {
+    setPrefsOpen(true);
+    window.setTimeout(() => {
+      document.getElementById('walk-preferences-section')?.scrollIntoView({ behavior: 'smooth' });
+    }, 50);
+  }
+
+  const weatherFresh = environment
+    ? isSourceFresh(environment.snapshot.weatherFetchedAt, nowMs, environment.snapshot.mode)
+    : false;
+  const airFresh = environment
+    ? isSourceFresh(environment.snapshot.airFetchedAt, nowMs, environment.snapshot.mode)
+    : false;
+
+  return (
+    <div className="min-h-dvh bg-canvas text-ink">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-brand focus:px-4 focus:py-3 focus:text-base focus:font-bold focus:text-white"
+      >
+        {t.skipToContent}
+      </a>
+
+      <HeaderBar language={language} t={t} onLanguageChange={handleLanguageChange} />
+
+      <main id="main-content" className="mx-auto max-w-[540px] space-y-4 px-4 py-4">
+        <LocationPanel
+          language={language}
+          t={t}
+          selectedLocation={selectedLocation}
+          cellKey={environment?.snapshot.cellKey}
+          pickerOpen={pickerOpen}
+          isLoadingEnvironment={loadingEnv || bootstrapping}
+          onTogglePicker={() => setPickerOpen(open => !open)}
+          onSelectPreset={handleSelectPreset}
+          onSelectCoordinates={handleSelectCoordinates}
+          onRefresh={handleRefresh}
+        />
+
+        {envError ? (
+          <ErrorBanner message={envError} t={t} onRetry={handleRefresh} />
+        ) : null}
+
+        {(bootstrapping || (loadingEnv && !environment)) && selectedLocation && !envError ? (
+          <DashboardSkeleton message={t.loadingEnvironment} />
+        ) : null}
+
+        {environment ? (
+          <>
+            <AdvisoryCard
+              advisory={environment.advisory}
+              language={language}
+              t={t}
+              voice={voice}
+              voiceLoading={voiceLoading}
+              voiceFetchError={voiceFetchError}
+              onRefreshVoice={() => fetchVoice(environment.voiceTemplateId, language)}
+            />
+
+            <WalkingWindowCard
+              windowResult={environment.window}
+              timeZone={preferences.timeZone}
+              durationMinutes={preferences.durationMinutes}
+              language={language}
+              t={t}
+              onOpenPreferences={handleOpenPreferencesFromWindow}
+            />
+
+            <EnvironmentMetrics
+              current={environment.current}
+              advisory={environment.advisory}
+              comfort={preferences.comfort}
+              weatherFresh={weatherFresh}
+              airFresh={airFresh}
+              language={language}
+              t={t}
+            />
+
+            <FreshnessAndSources
+              snapshot={environment.snapshot}
+              advisory={environment.advisory}
+              timeZone={preferences.timeZone}
+              language={language}
+              t={t}
+              nowMs={nowMs}
+            />
+          </>
+        ) : null}
+
+        {selectedLocation ? (
+          <PreferencesPanel
+            preferences={preferences}
+            t={t}
+            open={prefsOpen}
+            saving={savingPrefs}
+            savedMessage={prefsSavedMessage}
+            saveError={prefsSaveError}
+            onToggleOpen={() => {
+              setPrefsOpen(open => !open);
+              setPrefsSavedMessage(null);
+              setPrefsSaveError(null);
+            }}
+            onSave={handleSavePreferences}
+          />
+        ) : null}
+      </main>
+    </div>
+  );
+}
+
+export default App;
