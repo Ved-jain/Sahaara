@@ -1,5 +1,7 @@
 # Sahaara progress
 
+This is the shared team log. Record backend and AWS work under **Saket** and frontend work under **Ved**. Include what changed, what was verified, and any open blockers. Keep earlier entries and leave the other teammate’s section intact unless you’re recording an agreed handoff.
+
 ## Saket
 
 Backend and AWS infrastructure.
@@ -52,6 +54,10 @@ Backend and AWS infrastructure.
 
 ## Ved
 
-Frontend.
+Frontend and integration.
 
-Frontend progress updates go here.
+- Start with [the API contract](docs/api.md). From the repository root, run `npm ci` and `npm run dev:api`. The local base URL is `http://localhost:3001/v1`. The backend permits the default frontend origin `http://localhost:5173` and can be started with `FRONTEND_ORIGIN` set to a different origin.
+- Create an adult device via `POST /devices`, then send its bearer token with preference, forecast, and voice requests. The local API uses real Open-Meteo data and returns the Hindi text fallback for voice. Hosted AWS audio and a deployment URL are pending.
+- Develop frontend changes on a branch from `main`. If the UI needs a contract change, record it here and coordinate with Saket before changing shared types or backend routes.
+
+Log frontend progress here as work is completed.
