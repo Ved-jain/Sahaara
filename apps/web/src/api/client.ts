@@ -103,12 +103,20 @@ export interface ApiClientOptions {
   storage?: StorageLike;
   now?: () => number;
   maxRateLimitRetries?: number;
+  role?: 'adult' | 'family';
 }
 
 export function createApiClient(options: ApiClientOptions = {}) {
   const baseUrl = (options.baseUrl ?? resolveApiBaseUrl()).replace(/\/+$/, '');
   const fetcher = options.fetcher ?? fetch.bind(globalThis);
-  const storage = options.storage ?? (typeof window !== 'undefined' ? undefined : createMemoryStorage());
+  const role = options.role ?? 'adult';
+  const familyStorage: StorageLike = {
+    getItem: key => window.sessionStorage.getItem(`family:${key}`),
+    setItem: (key, value) => window.sessionStorage.setItem(`family:${key}`, value),
+    removeItem: key => window.sessionStorage.removeItem(`family:${key}`),
+  };
+  const storage = options.storage ?? (typeof window === 'undefined' ? createMemoryStorage() :
+    role === 'family' ? familyStorage : undefined);
   const now = options.now ?? Date.now;
   const maxRateLimitRetries = options.maxRateLimitRetries ?? 2;
 
@@ -173,7 +181,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role: 'adult' }),
+          body: JSON.stringify({ role }),
         },
         signal,
       );
@@ -234,6 +242,17 @@ export function createApiClient(options: ApiClientOptions = {}) {
     baseUrl,
     getSession: () => cachedSession,
     clearSession,
+
+    familyRequest<T>(path: string, body?: object, signal?: AbortSignal) {
+      return authorizedRequest<T>(path, body ? { method: 'POST', body: JSON.stringify(body) } : { method: 'GET' }, signal);
+    },
+
+    async sendWalkFix(path: string, body: object, signal: AbortSignal) {
+      if (!hasValidSession(cachedSession)) throw new ApiClientError(401, 'UNAUTHORIZED', 'The shared walk session expired.');
+      const response = await rawFetch(path, { method: 'POST', signal, body: JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cachedSession.token}` } });
+      if (!response.ok) throw await parseErrorResponse(response);
+    },
 
     async getPreferences(signal?: AbortSignal): Promise<Preferences> {
       return coalesceGet('GET:/preferences', () =>

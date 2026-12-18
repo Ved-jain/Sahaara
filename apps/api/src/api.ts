@@ -1,6 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { assess, findWindow } from '../../../packages/core/src/index.js';
+import { HttpError } from './http-error.js';
+import { historicalReplay } from './historical-replay.js';
+import type { familyService, Principal } from './family.js';
+import { assess, compareUpcomingHour, findWindow } from '../../../packages/core/src/index.js';
 import { coarseLocation, ForecastUnavailable } from './environment.js';
 import type { environmentService, Store } from './environment.js';
 
@@ -61,16 +64,9 @@ const defaults: Preferences = {
   version: 0, language: 'hi', location: null, timeZone: 'Asia/Kolkata',
   start: '06:00', end: '12:00', durationMinutes: 30, comfort: null,
 };
-type Principal = { principalId: string; role: 'adult'; expiresAt: string };
 const scopes = ['environment:read', 'voice:read', 'preferences:write'];
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const bodyLimit = 4096;
-
-class HttpError extends Error {
-  constructor(public status: number, public code: string, message: string) {
-    super(message);
-  }
-}
 
 async function jsonBody(request: Request) {
   const reader = request.body?.getReader();
@@ -95,8 +91,8 @@ async function jsonBody(request: Request) {
   }
 }
 
-export function createApi(options: { store: Store; environment: ReturnType<typeof environmentService>; voice: Voice }) {
-  const { store, environment, voice } = options;
+export function createApi(options: { store: Store; environment: ReturnType<typeof environmentService>; voice: Voice; family?: ReturnType<typeof familyService> }) {
+  const { store, environment, voice, family } = options;
   async function authenticate(request: Request) {
     const token = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
     const principal = token && await store.get<Principal>(`TOKEN#${digest(token)}`);
@@ -106,11 +102,12 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
     return principal;
   }
 
-  async function route(request: Request) {
+  async function route(request: Request, ip: string) {
     const { pathname: path, searchParams: query } = new URL(request.url);
     const { method } = request;
     if (method === 'POST' && path === '/v1/devices') {
-      const { role } = z.strictObject({ role: z.literal('adult') }).parse(await jsonBody(request));
+      family?.onboarding(ip);
+      const { role } = z.strictObject({ role: family ? z.enum(['adult', 'family']) : z.literal('adult') }).parse(await jsonBody(request));
       const token = randomBytes(32).toString('hex');
       const expiry = Date.now() + 86_400_000;
       const principal = { principalId: randomUUID(), role, expiresAt: new Date(expiry).toISOString() };
@@ -119,8 +116,12 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
     }
     const principal = await authenticate(request);
     if (method === 'GET' && path === '/v1/me') {
-      return { data: { principalId: principal.principalId, role: principal.role, scopes } };
+      return { data: { principalId: principal.principalId, role: principal.role, scopes: principal.role === 'adult' ? scopes : ['family:read'] } };
     }
+    const shared = await family?.route(path, method, principal, () => jsonBody(request), ip);
+    if (shared !== undefined) return { data: shared };
+    if (principal.role !== 'adult') throw new HttpError(403, 'FORBIDDEN', 'This action requires an adult device.');
+    if (family && path === '/v1/replay/2025-12-24' && method === 'GET') return { data: historicalReplay };
     const key = `USER#${principal.principalId}`;
     if (path === '/v1/preferences' || (method === 'GET' && path === '/v1/environment')) {
       const prefs = await store.get<Preferences>(key) ?? defaults;
@@ -151,7 +152,9 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
         const current = snapshot.hours.find(hour => hour.validAt === validAt) ?? null;
         const advisory = assess(snapshot, current, now, prefs.comfort);
         const window = findWindow(snapshot, now, prefs);
-        return { data: { snapshot, current, advisory, window, voiceTemplateId: advisory.status } };
+        const relativeForecast = window.status === 'NO_FAVOURABLE_WINDOW'
+          ? compareUpcomingHour(snapshot, current, now, prefs.comfort) : null;
+        return { data: { snapshot, current, advisory, window, relativeForecast, voiceTemplateId: advisory.status } };
       }
     }
 
@@ -166,10 +169,10 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
     throw new HttpError(404, 'NOT_FOUND', 'The requested route does not exist.');
   }
 
-  return async (request: Request, requestId: string = randomUUID()) => {
+  return async (request: Request, requestId: string = randomUUID(), ip = 'loopback') => {
     const headers = { 'Cache-Control': 'no-store' };
     try {
-      const { data, status = 200 } = await route(request);
+      const { data, status = 200 } = await route(request, ip);
       return Response.json({ data, requestId }, { status, headers });
     } catch (error) {
       const result = error instanceof HttpError ? error

@@ -5,6 +5,9 @@ import type { Language } from '../api/types';
 import { useForegroundWalk } from '../hooks/useForegroundWalk';
 import type { RunningWalk, WalkEvent } from '../hooks/useForegroundWalk';
 import { departureText, walkCopy } from './walkCopy';
+import { useSharedWalk } from '../hooks/useSharedWalk';
+import type { SahaaraApiClient } from '../api/client';
+import type { FamilyLink } from './FamilyPanel';
 
 const zoneKey = 'sahaara.walkZone';
 const demoZone: WalkZone = { lat: 28.6, lon: 77.2, radiusM: 150 };
@@ -34,8 +37,24 @@ function loadZone(): WalkZone | null {
   }
 }
 
-export function WalkingZone({ language }: { language: Language }) {
+export function WalkingZone({ language, client, familyLinks = [] }: {
+  language: Language; client?: SahaaraApiClient; familyLinks?: FamilyLink[];
+}) {
   const t = walkCopy[language];
+  const [linkId, setLinkId] = useState('');
+  const { condition, start: startSharing, send, end } = useSharedWalk(client);
+  const activeLinks = familyLinks.filter(link => link.state === 'active');
+  const selectedLink = activeLinks.find(link => link.id === linkId);
+  const sharingCopy = language === 'hi' ? {
+    label: 'इस सैर की स्थिति साझा करें', private: 'निजी सैर', note: 'साझा सैर की GPS जानकारी सर्वर पर जाँची जाती है। परिवार को केवल सैर की स्थिति और अनुमत सूचनाएँ दिखती हैं।',
+    starting: 'साझाकरण शुरू हो रहा है…', sharing: 'परिवार के साथ साझा हो रहा है',
+    paused: 'साझाकरण रुका है', ending: 'साझाकरण बंद हो रहा है…',
+    error: 'साझाकरण की पुष्टि नहीं हुई। दोबारा बंद करने की कोशिश करें।', stop: 'साझाकरण बंद करें',
+  } : {
+    label: 'Share this walk’s status', private: 'Private walk', note: 'For a shared walk, the server checks GPS fixes in memory. Your family sees status and permitted alerts.',
+    starting: 'Starting sharing…', sharing: 'Sharing with family', paused: 'Sharing paused',
+    ending: 'Ending sharing…', error: 'Sharing could not be confirmed. You can retry stopping it.', stop: 'Stop sharing',
+  };
   const [zone, setZone] = useState(loadZone);
   const [lat, setLat] = useState(zone ? String(zone.lat) : '');
   const [lon, setLon] = useState(zone ? String(zone.lon) : '');
@@ -59,8 +78,12 @@ export function WalkingZone({ language }: { language: Language }) {
     });
   }, []);
 
-  const finish = useCallback(() => update({ type: 'stop', now: Date.now() }), [update]);
-  const { issue, awake } = useForegroundWalk(running && walk?.mode === 'real' ? walk.zone : null, finish, update);
+  const updateLive = useCallback((event: WalkEvent) => {
+    send(event);
+    update(event);
+  }, [send, update]);
+  const finish = useCallback(() => updateLive({ type: 'stop', now: Date.now() }), [updateLive]);
+  const { issue, awake } = useForegroundWalk(running && walk?.mode === 'real' ? walk.zone : null, finish, updateLive);
 
   useEffect(() => {
     if (!running || walk?.mode !== 'real') return;
@@ -69,9 +92,10 @@ export function WalkingZone({ language }: { language: Language }) {
       const now = Date.now();
       setElapsedMs(now - startedAt);
       update({ type: 'tick', now });
+      if (now - startedAt >= 2 * 60 * 60_000) void end();
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [running, walk?.mode, walk?.state.startedAt, update]);
+  }, [running, walk?.mode, walk?.state.startedAt, update, end]);
 
   const speak = useCallback(() => {
     const speech = window.speechSynthesis;
@@ -156,9 +180,11 @@ export function WalkingZone({ language }: { language: Language }) {
     }, { maximumAge: 0, timeout: 15_000 });
   }
 
-  function start(mode: RunningWalk['mode']) {
+  async function start(mode: RunningWalk['mode']) {
     const activeZone = mode === 'simulation' ? demoZone : zone;
     if (!activeZone) return;
+    if (mode === 'real' && selectedLink && !await startSharing(selectedLink.id, activeZone)) return;
+    setLinkId('');
     announced.current = 0;
     window.speechSynthesis?.getVoices();
     setFormNotice(null);
@@ -213,10 +239,18 @@ export function WalkingZone({ language }: { language: Language }) {
             </div>
           </form>
           {notice && <p role="status">{notice}</p>}
-          <p>{t.localOnly}</p>
+          <p>{selectedLink ? sharingCopy.note : t.localOnly}</p>
+          {activeLinks.length > 0 && (
+            <label className="block font-semibold">{sharingCopy.label}
+              <select className={inputClass} value={selectedLink?.id ?? ''} onChange={event => setLinkId(event.target.value)}>
+                <option value="">{sharingCopy.private}</option>
+                {activeLinks.map(link => <option key={link.id} value={link.id}>{link.id.slice(0, 8)}</option>)}
+              </select>
+            </label>
+          )}
           <div className="flex flex-wrap gap-2">
-            <button className={primary} type="button" disabled={!zone || locating} onClick={() => start('real')}>{t.start}</button>
-            <button className={secondary} type="button" disabled={locating} onClick={() => start('simulation')}>{t.simulate}</button>
+            <button className={primary} type="button" disabled={!zone || locating || condition === 'starting' || condition === 'ending'} onClick={() => void start('real')}>{t.start}</button>
+            <button className={secondary} type="button" disabled={locating || condition === 'starting' || condition === 'ending'} onClick={() => void start('simulation')}>{t.simulate}</button>
           </div>
         </>
       )}
@@ -260,6 +294,9 @@ export function WalkingZone({ language }: { language: Language }) {
           )}
         </div>
       )}
+      {condition !== 'private' && <p role="status">{sharingCopy[condition]}</p>}
+      {(condition === 'sharing' || condition === 'paused' || condition === 'error') &&
+        <button type="button" className={secondary} onClick={() => void end()}>{sharingCopy.stop}</button>}
       {audioError && <p role="status">{t.audioUnavailable}</p>}
     </section>
   );

@@ -93,6 +93,8 @@ function createMockClient(config: {
     baseUrl: 'http://localhost:3001/v1',
     getSession: () => null,
     clearSession: () => undefined,
+    familyRequest: vi.fn(async () => { throw new Error("No family fixture"); }),
+    sendWalkFix: vi.fn(async () => undefined),
     getPreferences: vi.fn(async () => prefs),
     updatePreferences: vi.fn(async (patch: PreferencesPatch) => {
       prefs = {

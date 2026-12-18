@@ -1,21 +1,19 @@
 import { CalendarClock, ClockAlert, SlidersHorizontal } from 'lucide-react';
-import type { AirBaseline } from '../api/baseline';
-import type { AdvisoryStatus, HourlyReading, Language, WindowResult } from '../api/types';
+import type { RelativeForecast } from '../../../../packages/core/src/index';
+import type { AdvisoryStatus, Language, WindowResult } from '../api/types';
 import type { Translations } from '../i18n/translations';
 import {
   formatDateTimeInZone,
   formatTimeInZone,
   formatTimeZoneShort,
   formatVisibility,
-  hasNumericValue,
 } from '../utils/format';
 
 interface WalkingWindowCardProps {
   windowResult: WindowResult;
   advisoryStatus: AdvisoryStatus;
-  hours: HourlyReading[];
-  validAt: string;
-  baseline: AirBaseline | null;
+  comparison: RelativeForecast | null;
+  now: number;
   weatherFresh: boolean;
   airFresh: boolean;
   timeZone: string;
@@ -25,40 +23,11 @@ interface WalkingWindowCardProps {
   onOpenPreferences: () => void;
 }
 
-function findClearestDaylightHour(
-  hours: HourlyReading[],
-  validAt: string,
-): HourlyReading | null {
-  const startMs = Date.parse(validAt);
-  const horizonMs = Number.isFinite(startMs) ? startMs + 24 * 3_600_000 : Infinity;
-  let best: HourlyReading | null = null;
-
-  for (const hour of hours) {
-    const ms = Date.parse(hour.validAt);
-    if (!Number.isFinite(ms) || (Number.isFinite(startMs) && ms <= startMs) || ms > horizonMs) {
-      continue;
-    }
-    if (
-      hour.daylight === true &&
-      hasNumericValue(hour.visibilityM) &&
-      hour.visibilityM >= 1000 &&
-      hasNumericValue(hour.usAqi) &&
-      hour.usAqi >= 0
-    ) {
-      if (!best || (best.usAqi !== null && hour.usAqi < best.usAqi)) {
-        best = hour;
-      }
-    }
-  }
-  return best;
-}
-
 export function WalkingWindowCard({
   windowResult,
   advisoryStatus,
-  hours,
-  validAt,
-  baseline,
+  comparison,
+  now,
   weatherFresh,
   airFresh,
   timeZone,
@@ -127,7 +96,7 @@ export function WalkingWindowCard({
   }
 
   const relativeBest =
-    baseline && weatherFresh && airFresh ? findClearestDaylightHour(hours, validAt) : null;
+    comparison && weatherFresh && airFresh && Date.parse(comparison.validAt) > now ? comparison : null;
 
   return (
     <section
@@ -148,13 +117,13 @@ export function WalkingWindowCard({
         </div>
       </div>
 
-      {relativeBest && relativeBest.usAqi !== null && baseline ? (
+      {relativeBest ? (
         <p className="mt-3.5 rounded-xl border border-brand/20 bg-brand-soft px-3.5 py-3 text-base font-medium text-ink">
           {t.windowRelativeBest(
             formatTimeInZone(relativeBest.validAt, timeZone, language),
             Math.round(relativeBest.usAqi),
             formatVisibility(relativeBest.visibilityM, language).primary,
-            String(baseline.avg14dAqi),
+            relativeBest.advisory,
           )}
         </p>
       ) : null}

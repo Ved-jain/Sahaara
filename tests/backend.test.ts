@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assess, findWindow } from '../packages/core/src/index.js';
+import { assess, compareUpcomingHour, findWindow } from '../packages/core/src/index.js';
 import type { EnvironmentSnapshot, HourlyReading, WindowPreferences } from '../packages/core/src/index.js';
 import { environmentService, memoryStore, parseProvider } from '../apps/api/src/environment.js';
 import { createApi } from '../apps/api/src/api.js';
@@ -164,4 +164,17 @@ test('a failed concurrent refresh cannot replace a newer successful source', asy
   slowFailure.resolve(new Response('', { status: 429 }));
   assert.equal((await pending).weatherFetchedAt, iso(now));
   assert.equal((await succeeding(28.6, 77.2)).hours[0]?.visibilityM, 1100);
+});
+
+test('relative comparison keeps absolute advisory thresholds and skips stale or worse conditions', () => {
+  const current = hour(0, { usAqi: 170, visibilityM: 1100 });
+  const better = hour(2, { usAqi: 130, visibilityM: 1900 });
+  const data = snapshot([hour(1, { usAqi: 10, visibilityM: 300 }), better, hour(3, { daylight: false }), current]);
+  assert.equal(findWindow(data, now, prefs).status, 'NO_FAVOURABLE_WINDOW');
+  assert.equal(assess(data, current, now, null).status, 'consider_later');
+  assert.deepEqual(compareUpcomingHour(data, current, now, null), {
+    validAt: better.validAt, usAqi: 130, visibilityM: 1900, advisory: 'consider_later',
+  });
+  assert.equal(compareUpcomingHour(data, current, now + 91 * 60_000, null), null);
+  assert.equal(compareUpcomingHour(data, { ...current, usAqi: null }, now, null), null);
 });

@@ -72,6 +72,16 @@ Backend and AWS infrastructure.
 - `npm run check` passed lint, typecheck, 13 backend/core tests, 23 web tests, and both production builds. The Firefox mobile-sized smoke passed its live Delhi dashboard, walking-window, simulated departure, reminder count, and session-end assertions. The browser session and temporary WebDriver process were closed.
 - Physical-phone GPS and actual Hindi voice output remain unverified. AWS restoral, hosted integration, and deployment remain blocked while the original Sydney project is under verification. Made no AWS resource changes and kept the USD 100 spending ceiling. Family pairing, sharing consent, and Telegram remain deferred until the P0 device checks pass.
 
+### Day 2 · shared walks, Telegram, forecast comparison, and replay
+
+- Added local adult and family bearer identities, random single-use pairing codes, role and owner checks, explicit status consent, optional alert consent, and revocation by either participant. Each live walk starts private unless the adult selects an approved link.
+- The in-memory shared-walk service runs the same geofence reducer as the browser. Family sees active, paused, uncertain, or completed state and update times. The server does not retain GPS trails. Revocation cuts off access and ends sharing. Completion clears the zone and leaves a short-lived status summary.
+- The optional server-side Telegram adapter polls a test bot for one-time private-chat links and dispatches one claimed alert per sustained departure episode. Mocked linking, duplicate sends, and failed/uncertain delivery passed. No bot credentials were configured, so no real message was sent.
+- The relative hour uses the same v1 classification as the backend and only appears when the favourable-window search finds nothing. It does not alter absolute thresholds, the current advisory, or voice copy.
+- Added a local read-only replay of 48 real Delhi airport observations for December 24, 2025 UTC. The fixture came from IEM ASOS on December 18, 2026. The exact source URL is in the response. Visibility is converted from miles and rounded to metres. AQI is unavailable. This is an observation replay, with no live alert path or backtest accuracy claim.
+- `npm run check` passed lint, typechecks, 20 backend/core tests, 26 web tests, and both production builds. A two-identity local HTTP smoke passed role isolation, approval, geofence status, completion, revocation, and archive retrieval.
+- AWS resources and infrastructure were left untouched during project verification. The selected Region remains Sydney and the USD 100 ceiling still applies. Hosted integration, real Telegram delivery, physical-device GPS and voice, and backtesting remain pending.
+
 ## Ved
 
 Frontend and integration.

@@ -16,15 +16,24 @@ npm run check
 npm run dev:api
 ```
 
-The frontend contract is in [docs/api.md](docs/api.md). The development origin defaults to `http://localhost:5173`. Set `FRONTEND_ORIGIN` and `PORT` when using a different dev origin or API port. The backend accepts only adult device creation at this milestone. Shared walks, pairing and Telegram are later milestones.
+The frontend contract is in [docs/api.md](docs/api.md). The development origin defaults to `http://localhost:5173`. Set `FRONTEND_ORIGIN` and `PORT` when using a different dev origin or API port. The local backend supports adult and family devices and uses in-memory pairing and shared walking sessions.
 
-Run `npm run dev:web` in a second terminal and open `http://localhost:5173`. In **Walking zone**, save coordinates and a radius or use **Start simulated walk** to step through a scripted route. A live walk requires browser location permission and HTTPS or localhost. The simulator requires no GPS permission. Exact zone settings stay in browser storage, and live fixes stay in memory during the session. Departure reminders use an available on-device voice in the selected language with visible text and a manual voice test. Dashboard Polly playback still requires the hosted API.
+Run `npm run dev:web` in a second terminal and open `http://localhost:5173`. In **Walking zone**, save coordinates and a radius or use **Start simulated walk** to step through a scripted route. A live walk requires browser location permission and HTTPS or localhost. The simulator requires no GPS permission. Private zone settings stay in browser storage. During a shared walk, the local server also holds the zone and evaluates incoming fixes in memory. Departure reminders use an available on-device voice in the selected language with visible text and a manual voice test. Dashboard Polly playback still requires the hosted API.
 
-## Hosted demo API
+## Try local family sharing and replay
+
+1. Open **Family sharing → Manage sharing** on the adult device and create a code.
+2. Open **Family dashboard** in a separate browser profile or private window. Enter that code. On the adult device, approve status sharing and separately choose whether to share departure alerts.
+3. Under **Walking zone**, select the approved link and start a live walk. End the walk or choose **Stop sharing** when done. Either participant can revoke the link. Simulated walks and historical replay never send family alerts.
+4. Open **Historical weather replay** to step through real Delhi airport observations from December 24, 2025 UTC. This archive has temperature and approximate visibility, with AQI unavailable.
+
+For the optional local Telegram adapter, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in the API process environment, then start `npm run dev:api`. The username excludes the leading `@`. In the family dashboard, choose **Link Telegram**, open the link, and tap **Start** in the private chat. Refresh to see the binding. Use a dedicated test bot without a webhook or another polling client, and test only with a consenting recipient. Keep the bot token out of frontend variables and version control. Both identities and family state reset when the local API restarts.
+
+## Previous hosted demo API
 
 Base URL: `https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1`
 
-The Sydney demo currently allows browser requests from `http://localhost:5173`. Ved can integrate from that origin now. When the frontend is hosted, pass its exact HTTPS origin to the stack as `FrontendOrigin`. See [the API contract](docs/api.md) for onboarding and request examples.
+AWS deployment is paused during project verification. The previous Sydney demo allowed browser requests from `http://localhost:5173`. Use the local API while verification is pending. When the frontend is hosted, pass its exact HTTPS origin to the stack as `FrontendOrigin`. See [the API contract](docs/api.md) for onboarding and request examples.
 
 ## How it fits together
 

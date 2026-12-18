@@ -1,3 +1,4 @@
+import type { RelativeForecast } from '../../../../packages/core/src/index';
 export type Language = 'hi' | 'en';
 export type DataMode = 'live' | 'historical_replay' | 'simulated';
 export type AdvisoryStatus = 'favourable' | 'caution' | 'consider_later' | 'uncertain';
@@ -99,6 +100,7 @@ export interface EnvironmentResponse {
   advisory: AdvisoryResult;
   window: WindowResult;
   voiceTemplateId: VoiceTemplateId;
+  relativeForecast?: RelativeForecast | null;
 }
 
 export interface VoiceResponse {

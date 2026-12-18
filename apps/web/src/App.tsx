@@ -1,3 +1,4 @@
+import { compareUpcomingHour } from '../../../packages/core/src/index';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchAirQualityBaseline, type AirBaseline } from './api/baseline';
 import {
@@ -23,6 +24,9 @@ import { HourlyOutlook } from './components/HourlyOutlook';
 import { LocationPanel } from './components/LocationPanel';
 import { PreferencesPanel } from './components/PreferencesPanel';
 import { WalkingZone } from './components/WalkingZone';
+import { FamilyPanel } from './components/FamilyPanel';
+import { HistoricalReplayPanel } from './components/HistoricalReplayPanel';
+import type { FamilyLink } from './components/FamilyPanel';
 import { DashboardSkeleton, ErrorBanner } from './components/StatusFeedback';
 import { WalkingWindowCard } from './components/WalkingWindowCard';
 import { CITY_PRESETS, type CityPreset } from './data/presets';
@@ -96,6 +100,8 @@ export interface AppProps {
 
 export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {}) {
   const client = useMemo(() => injectedClient ?? createApiClient(), [injectedClient]);
+  const familyClient = useMemo(() => createApiClient({ baseUrl: client.baseUrl, role: 'family' }), [client.baseUrl]);
+  const [familyLinks, setFamilyLinks] = useState<FamilyLink[]>([]);
   const loadBaselineFn = useMemo(
     () =>
       fetchBaseline ??
@@ -434,9 +440,10 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
             <WalkingWindowCard
               windowResult={environment.window}
               advisoryStatus={environment.advisory.status}
-              hours={environment.snapshot.hours}
-              validAt={environment.advisory.validAt}
-              baseline={baseline}
+              comparison={environment.relativeForecast === undefined
+                ? compareUpcomingHour(environment.snapshot, environment.current, nowMs, preferences.comfort)
+                : environment.relativeForecast}
+              now={nowMs}
               weatherFresh={weatherFresh}
               airFresh={airFresh}
               timeZone={preferences.timeZone}
@@ -480,7 +487,9 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
           </>
         ) : null}
 
-        <WalkingZone language={language} />
+        <WalkingZone language={language} client={client} familyLinks={familyLinks} />
+        <FamilyPanel language={language} adult={client} family={familyClient} onAdultLinks={setFamilyLinks} />
+        <HistoricalReplayPanel client={client} language={language} />
 
         {selectedLocation ? (
           <PreferencesPanel

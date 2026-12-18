@@ -55,7 +55,7 @@ export interface Translations {
   windowHourlyCaution: string;
   windowNoneHeadline: string;
   windowNoneDetail: string;
-  windowRelativeBest: (timeText: string, aqi: number, visText: string, avgText: string) => string;
+  windowRelativeBest: (timeText: string, aqi: number, visText: string, advisory: import('../api/types').AdvisoryStatus) => string;
   adjustWalkTimes: string;
   baselineTitle: string;
   baselineAvgLabel: string;
@@ -219,8 +219,8 @@ const hi: Translations = {
   windowNoneHeadline: 'आज चुने हुए समय में अनुकूल अंतराल नहीं मिला',
   windowNoneDetail:
     'अगले 24 घंटों में आपकी चुनी हुई समय-सीमा के अंदर लगातार 2+ घंटे दिन के उजाले में साफ़ दृश्यता (≥ 1,000 मी) और बेहतर US AQI (≤ 50) नहीं मिला।',
-  windowRelativeBest: (timeText, aqi, visText, avgText) =>
-    `प्रोटोटाइप नियम v1 (≤ 50 US AQI) के तहत कोई समय नहीं मिला। इस क्षेत्र के 14-दिन के औसत (${avgText}) की तुलना में आगे सबसे साफ़ दिन का समय ${timeText} (${aqi} US AQI, दृश्यता ${visText}) है।`,
+  windowRelativeBest: (timeText, aqi, visText, advisory) =>
+    `आगे तुलना के लिए बेहतर दिन का घंटा ${timeText} है (${aqi} US AQI, दृश्यता ${visText})। इस घंटे की स्थिति ${{ favourable: 'अनुकूल', caution: 'सावधानी', consider_later: 'बाद में विचार करें', uncertain: 'जानकारी अधूरी' }[advisory]} है। यह सैर की सिफारिश नहीं है।`,
   adjustWalkTimes: 'सैर का समय बदलें',
   baselineTitle: 'आज का AQI बनाम 14-दिन का स्थानीय औसत',
   baselineAvgLabel: '14-दिन का औसत',
@@ -401,8 +401,8 @@ const en: Translations = {
   windowNoneHeadline: 'No favourable window found in your hours',
   windowNoneDetail:
     'Over the next 24 hours, no continuous 2+ hour daylight stretch within your chosen schedule meets clear visibility (≥ 1,000 m), regional US AQI (≤ 50), and temperature comfort.',
-  windowRelativeBest: (timeText, aqi, visText, avgText) =>
-    `Under prototype rule v1 (≤ 50 US AQI), no window qualified. Relative to this area’s 14-day average (${avgText}), the clearest daylight hour ahead is ${timeText} (${aqi} US AQI, ${visText} visibility).`,
+  windowRelativeBest: (timeText, aqi, visText, advisory) =>
+    `For comparison, the clearest daylight hour ahead is ${timeText} (${aqi} US AQI, visibility ${visText}). Rule v1 rates that hour ${advisory.replaceAll("_", " ")}. This is a forecast comparison only.`,
   adjustWalkTimes: 'Adjust walking hours',
   baselineTitle: 'Today vs 14-day local AQI average',
   baselineAvgLabel: '14-day avg',

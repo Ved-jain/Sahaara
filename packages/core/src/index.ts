@@ -155,3 +155,43 @@ export function findWindow(snapshot: EnvironmentSnapshot, now: number, prefs: Wi
     reasons: [{ code: 'CONTIGUOUS_FAVOURABLE_DAYLIGHT_HOURS', severity: 'info' }],
   };
 }
+
+export type RelativeForecast = {
+  validAt: string; usAqi: number; visibilityM: number; advisory: Advisory;
+};
+
+/** A daylight forecast comparison. Absolute advisory rules still govern recommendations. */
+export function compareUpcomingHour(
+  snapshot: EnvironmentSnapshot, current: HourlyReading | null, now: number, comfort: Comfort | null,
+): RelativeForecast | null {
+  const aqi = current?.usAqi;
+  const visibility = current?.visibilityM;
+  if (!current || aqi == null || visibility == null || !Number.isFinite(aqi) || !Number.isFinite(visibility) ||
+      aqi < 0 || visibility < 0 || !sourceFresh(snapshot.weatherFetchedAt, now, snapshot.mode) ||
+      !sourceFresh(snapshot.airFetchedAt, now, snapshot.mode)) return null;
+  let best: RelativeForecast | null = null;
+  for (const hour of snapshot.hours) {
+    const at = Date.parse(hour.validAt);
+    const air = hour.usAqi;
+    const vis = hour.visibilityM;
+    if (!Number.isFinite(at) || at <= now || at <= Date.parse(current.validAt) ||
+        at + hourMs > now + 24 * hourMs || hour.daylight !== true || air == null || vis == null ||
+        !Number.isFinite(air) || !Number.isFinite(vis) || air < 0 || air > aqi ||
+        vis < visibility || vis < 1000 || (air === aqi && vis === visibility)) continue;
+    if (!best || air < best.usAqi || (air === best.usAqi &&
+        (vis > best.visibilityM || (vis === best.visibilityM && at < Date.parse(best.validAt))))) {
+      best = { validAt: hour.validAt, usAqi: air, visibilityM: vis,
+        advisory: assess(snapshot, hour, now, comfort).status };
+    }
+  }
+  return best;
+}
+
+export type HistoricalReplay = {
+  mode: 'historical_replay';
+  date: string;
+  station: string;
+  source: string;
+  sourceUrl: string;
+  observations: { at: string; temperatureC: number | null; visibilityM: number | null }[];
+};
