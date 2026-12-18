@@ -96,7 +96,7 @@ test('provider join uses timestamps, cache cells coalesce, and 429 preserves sta
   let clock = now;
   let weatherRequests = 0;
   let airRequests = 0;
-  const forecasts = environmentService(memoryStore(), async input => {
+  const forecasts = environmentService(memoryStore(() => clock), async input => {
     if (String(input).includes('air-quality')) {
       airRequests++;
       return clock === now ? Response.json(air) : new Response('', { status: 429 });
@@ -148,7 +148,7 @@ test('HTTP contract covers adult onboarding, preference version conflicts, envir
 });
 
 test('a failed concurrent refresh cannot replace a newer successful source', async () => {
-  const store = memoryStore();
+  const store = memoryStore(() => now);
   const slowFailure = Promise.withResolvers<Response>();
   const weatherStarted = Promise.withResolvers<void>();
   const failing = environmentService(store, async input => {

@@ -102,11 +102,11 @@ export interface Store {
   comparePut<T>(key: string, value: T, expectedVersion: number, expiresAt?: number): Promise<boolean>;
 }
 
-export function memoryStore(): Store {
+export function memoryStore(clock = Date.now): Store {
   const records = new Map<string, { value: unknown; expiresAt?: number }>();
   function get<T>(key: string) {
     const record = records.get(key);
-    if (record?.expiresAt && record.expiresAt <= Date.now()) {
+    if (record?.expiresAt && record.expiresAt <= clock()) {
       records.delete(key);
       return undefined;
     }
