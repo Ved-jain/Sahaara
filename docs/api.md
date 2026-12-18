@@ -18,3 +18,7 @@ Environment and reason types live in `packages/core/src/index.ts`. `current` is 
 The window is either `{status:"FOUND",start,end,runStart,runEnd,evaluatedAt,mode,ruleVersion,reasons}` or `{status:"NO_FAVOURABLE_WINDOW",evaluatedAt,mode,ruleVersion,reasons}`. Convert UTC times using the preference timezone. Forecast hourly sampling cannot establish conditions throughout the walk.
 
 Pass the returned `voiceTemplateId` to the voice route and use the selected language. `status` is `available` or `unavailable`. Always render `text` and show playback only when `audioUrl` is present. Signed audio expires after five minutes. Local mode always returns text. Voice IDs are the four advisory statuses plus `zone_exit` and `zone_uncertain`.
+
+## Day-two walking sessions
+
+Walking-zone setup, foreground GPS, and simulated walking run on the device. These flows require no API calls and send no GPS fixes, zone coordinates, or simulation events to the backend. The zone is separate from the coarse forecast location. Walk reminders use on-device speech when a matching local voice is available.

@@ -22,6 +22,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { HourlyOutlook } from './components/HourlyOutlook';
 import { LocationPanel } from './components/LocationPanel';
 import { PreferencesPanel } from './components/PreferencesPanel';
+import { WalkingZone } from './components/WalkingZone';
 import { DashboardSkeleton, ErrorBanner } from './components/StatusFeedback';
 import { WalkingWindowCard } from './components/WalkingWindowCard';
 import { CITY_PRESETS, type CityPreset } from './data/presets';
@@ -478,6 +479,8 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
             />
           </>
         ) : null}
+
+        <WalkingZone language={language} />
 
         {selectedLocation ? (
           <PreferencesPanel

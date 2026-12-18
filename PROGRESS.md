@@ -59,6 +59,19 @@ Backend and AWS infrastructure.
 - Verified through the HTTPS API: CORS, protected routes, device creation, 72 forecast hours for the Delhi test cell, advisory and walking-window responses, DynamoDB cache reuse, and a 41,660-byte Hindi MP3 served through a signed S3 URL. The observed result was `consider_later` and `NO_FAVOURABLE_WINDOW`.
 - Confirmed the hourly EventBridge rule is enabled and invoked its Lambda once with a scheduled event. It reported one cell and zero failures. AWS reported an active Free plan with USD 100 in remaining credits during preflight. The four-day demo estimate was about USD 3 before credits for 10,000 API requests, including a USD 2 allowance for logs, storage, events, and transfer.
 
+### Day 2 · local integration and walking zone
+
+- GitHub `main` was at `c4ed713`, including Ved’s merged frontend. Preserved rule `v1` and the local deterministic cache-test fix.
+- Before walking changes, `npm run check` passed. The local backend returned 72 live Delhi forecast hours, `consider_later`, `NO_FAVOURABLE_WINDOW`, and the Hindi text fallback. The AWS project remains under verification, so live Polly playback was blocked.
+- Walking-zone setup keeps the exact centre and radius in browser storage. The shared reducer uses GPS accuracy plus a 20 m buffer, three outside fixes spanning at least 20 s to confirm an exit, and two inside fixes spanning at least 10 s to confirm a return.
+
+#### Foreground walk and simulator
+
+- Added live zone sessions with explicit start/end, permission handling, stale-fix messages, foreground-only GPS, and optional screen wake lock. The reducer discards current fixes when a session ends. No walk data or exact zones are sent to the backend.
+- Added a labelled, step-by-step simulation using the same reducer. The route checks boundary jitter, an isolated outside fix, a sustained exit, and a sustained return. Confirmed departures request one on-device Hindi or English reminder per episode, subject to a 60-second cooldown. The app shows text and a manual playback control.
+- `npm run check` passed lint, typecheck, 13 backend/core tests, 23 web tests, and both production builds. The Firefox mobile-sized smoke passed its live Delhi dashboard, walking-window, simulated departure, reminder count, and session-end assertions. The browser session and temporary WebDriver process were closed.
+- Physical-phone GPS and actual Hindi voice output remain unverified. AWS restoral, hosted integration, and deployment remain blocked while the original Sydney project is under verification. Made no AWS resource changes and kept the USD 100 spending ceiling. Family pairing, sharing consent, and Telegram remain deferred until the P0 device checks pass.
+
 ## Ved
 
 Frontend and integration.

@@ -18,6 +18,8 @@ npm run dev:api
 
 The frontend contract is in [docs/api.md](docs/api.md). The development origin defaults to `http://localhost:5173`. Set `FRONTEND_ORIGIN` and `PORT` when using a different dev origin or API port. The backend accepts only adult device creation at this milestone. Shared walks, pairing and Telegram are later milestones.
 
+Run `npm run dev:web` in a second terminal and open `http://localhost:5173`. In **Walking zone**, save coordinates and a radius or use **Start simulated walk** to step through a scripted route. A live walk requires browser location permission and HTTPS or localhost. The simulator requires no GPS permission. Exact zone settings stay in browser storage, and live fixes stay in memory during the session. Departure reminders use an available on-device voice in the selected language with visible text and a manual voice test. Dashboard Polly playback still requires the hosted API.
+
 ## Hosted demo API
 
 Base URL: `https://9oxnjqwdt3.execute-api.ap-southeast-2.amazonaws.com/v1`

@@ -247,7 +247,7 @@ const hi: Translations = {
     uncertain: 'अधूरा',
   },
   footerScopeNote:
-    'सहारा केवल मौसम व हवा के अनुमान पर आधारित मार्गदर्शन देता है — यह कोई चिकित्सा, आपातकालीन या बैकग्राउंड ट्रैकिंग सेवा नहीं है।',
+    'सहारा मौसम और हवा की जानकारी देता है और पेज दिखने पर सैर के क्षेत्र की सूचना देता है। यह चिकित्सा सलाह या आपातकालीन सेवा नहीं देता।',
   readingsSectionTitle: 'मौसम और हवा का अनुमान',
   visibilityLabel: 'दृश्यता',
   aqiLabel: 'क्षेत्रीय US AQI',
@@ -430,7 +430,7 @@ const en: Translations = {
     uncertain: 'Uncertain',
   },
   footerScopeNote:
-    'Sahaara provides environmental walking guidance only — no medical advice, emergency detection, or background tracking.',
+    'Sahaara provides environmental guidance and foreground walking-zone reminders. It offers no medical advice or emergency detection.',
   readingsSectionTitle: 'Forecast conditions',
   visibilityLabel: 'Visibility',
   aqiLabel: 'Regional US AQI',
