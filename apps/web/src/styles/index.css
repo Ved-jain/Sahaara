@@ -3,15 +3,15 @@
 @theme {
   --font-sans: 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  --color-canvas: #F5F7FA;
+  --color-canvas: #F4F6F8;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #EBF0F6;
-  --color-ink: #0F1E2E;
-  --color-ink-muted: #415368;
-  --color-brand: #124E78;
-  --color-brand-hover: #0D3C5E;
+  --color-surface-subtle: #EAEFF4;
+  --color-ink: #0D1B2A;
+  --color-ink-muted: #3D5066;
+  --color-brand: #0F4C75;
+  --color-brand-hover: #0B3A5A;
   --color-brand-soft: #E5F0F8;
-  --color-border: #CBD5E1;
+  --color-border: #D0D9E2;
 
   --color-favourable-bg: #ECFDF5;
   --color-favourable-border: #6EE7B7;
@@ -50,10 +50,9 @@
     background-color: var(--color-canvas);
     color: var(--color-ink);
     line-height: 1.55;
-    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
-    -webkit-tap-highlight-color: rgba(18, 78, 120, 0.14);
+    -webkit-tap-highlight-color: rgba(15, 76, 117, 0.14);
   }
 
   html[lang='hi'] body {
@@ -67,6 +66,10 @@
     touch-action: manipulation;
   }
 
+  :focus {
+    scroll-margin-bottom: 92px;
+  }
+
   :focus-visible {
     outline: 3px solid var(--color-brand);
     outline-offset: 2px;
@@ -74,7 +77,7 @@
 
   ::selection {
     background-color: #BFD8EC;
-    color: #0F1E2E;
+    color: #0D1B2A;
   }
 }
 
