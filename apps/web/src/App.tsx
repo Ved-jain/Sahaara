@@ -576,6 +576,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                   precautions={precautions}
                   spokenCommandText={spokenCommandText}
                   apnapan={apnapanProfile}
+                  client={client}
                   language={language}
                   t={t}
                   voice={displayedVoice}
@@ -669,6 +670,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
           <>
             <ApnapanStudio
               language={language}
+              client={client}
               mode="onboarding"
               onOpenSettings={() => setActiveTab('settings')}
               onProfileChange={setApnapanProfile}
@@ -686,6 +688,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
           <>
             <ApnapanStudio
               language={language}
+              client={client}
               mode="settings"
               onProfileChange={setApnapanProfile}
             />

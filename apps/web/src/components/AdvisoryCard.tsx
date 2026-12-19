@@ -13,6 +13,7 @@ import {
   Shirt,
   Volume2,
 } from 'lucide-react';
+import type { SahaaraApiClient } from '../api/client';
 import type {
   AdvisoryResult,
   AdvisoryStatus,
@@ -22,8 +23,7 @@ import type {
 } from '../api/types';
 import type { Translations } from '../i18n/translations';
 import {
-  getEffectiveElevenLabsKey,
-  synthesizeElevenLabsAudio,
+  base64AudioToObjectUrl,
   type ApnapanProfile,
   type ElderPrecaution,
 } from '../utils/apnapanVoice';
@@ -37,6 +37,7 @@ interface AdvisoryCardProps {
   precautions?: ElderPrecaution[];
   spokenCommandText?: string | null;
   apnapan?: ApnapanProfile | null;
+  client?: SahaaraApiClient;
   language: Language;
   t: Translations;
   voice: VoiceResponse | null;
@@ -96,6 +97,7 @@ export function AdvisoryCard({
   precautions = [],
   spokenCommandText = null,
   apnapan = null,
+  client,
   language,
   t,
   voice,
@@ -126,8 +128,7 @@ export function AdvisoryCard({
   const audioUrl = voice?.status === 'available' ? voice.audioUrl : null;
   const visibleVoiceText = voice?.text ?? null;
   const speechTextToSpeak = spokenCommandText || visibleVoiceText || '';
-  const effectiveElevenLabsKey = getEffectiveElevenLabsKey(apnapan);
-  const hasElevenLabs = Boolean(apnapan?.elevenLabsVoiceId && effectiveElevenLabsKey);
+  const hasElevenLabs = Boolean(apnapan?.elevenLabsVoiceId && client);
   const hasGreetingAudio = Boolean(apnapan?.greetingDataUrl);
 
   const hasBrowserSpeech =
@@ -152,7 +153,9 @@ export function AdvisoryCard({
     }
     speechRef.current = null;
     if (clonedUrlRef.current) {
-      URL.revokeObjectURL(clonedUrlRef.current);
+      if (clonedUrlRef.current.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(clonedUrlRef.current);
+      }
       clonedUrlRef.current = null;
     }
   }
@@ -302,16 +305,17 @@ export function AdvisoryCard({
       }
     }
 
-    // Priority 1: Real ElevenLabs cloned voice if configured in Apnapan Studio / Settings
-    if (hasElevenLabs && apnapan?.elevenLabsVoiceId && effectiveElevenLabsKey && speechTextToSpeak) {
+    // Priority 1: Server-side ElevenLabs cloned voice if configured in Apnapan Studio / Settings
+    if (hasElevenLabs && apnapan?.elevenLabsVoiceId && client && speechTextToSpeak) {
       setSynthesizingAi(true);
       setPlaybackError(null);
       try {
-        const objectUrl = await synthesizeElevenLabsAudio(
-          speechTextToSpeak,
+        const result = await client.speakApnapan(
           apnapan.elevenLabsVoiceId,
-          effectiveElevenLabsKey,
+          speechTextToSpeak,
+          language,
         );
+        const objectUrl = base64AudioToObjectUrl(result.audioBase64, result.contentType);
         clonedUrlRef.current = objectUrl;
         setSynthesizingAi(false);
         await startAudioElement(objectUrl, 'apnapan');
@@ -529,15 +533,15 @@ export function AdvisoryCard({
                       ? 'ElevenLabs अपनापन क्लोन आवाज़ में पूरा मौसम सुनाया जा रहा है।'
                       : 'Speaking full forecast in ElevenLabs cloned Apnapan voice.'
                     : hi
-                      ? 'पहले आपकी रिकॉर्डिंग चली, फिर फ़ोन की आवाज़। पूरे मौसम को अपनी आवाज़ में सुनने के लिए सेटिंग्स में ElevenLabs कुंजी जोड़ें।'
-                      : 'Playing your recorded clip followed by device voice. Add an ElevenLabs API key in Settings for full voice cloning.'}
+                      ? 'पहले आपकी रिकॉर्डिंग चली, फिर फ़ोन की आवाज़। पूरे मौसम को अपनी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में अपनी आवाज़ जोड़ें।'
+                      : 'Playing your recorded clip followed by device voice. Clone your voice in Settings → Apnapan to hear the full forecast in your voice.'}
                 </p>
               ) : speechNotice === 'device' && playbackState === 'playing' ? (
                 <p className="text-sm font-medium text-ink-muted">
                   {apnapan && !hasElevenLabs
                     ? hi
-                      ? 'पूरा मौसम आपकी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में ElevenLabs कुंजी जोड़ें।'
-                      : 'Connect an ElevenLabs API key in Settings to hear the full forecast in your cloned voice.'
+                      ? 'पूरा मौसम आपकी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में अपनी आवाज़ जोड़ें।'
+                      : 'Clone your voice in Settings → Apnapan to hear the full forecast in your voice.'
                     : t.voiceDeviceNote}
                 </p>
               ) : null}

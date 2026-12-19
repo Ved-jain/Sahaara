@@ -176,3 +176,12 @@ Frontend and integration.
 - **Verification**:
   - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node tests, `37/37` Vitest tests across `7` files, `esbuild` + `vite build`) exited `0`.
   - Verified live in Chrome (`390×844` on `http://localhost:5173/`) across `आज`, auto-vanishing `परिवार` onboarding, `सेटिंग्स` audio management, `0` app console errors, and `0` password-form DOM warnings.
+
+### Day 2+ — Server-Side ElevenLabs SDK Integration (`feat/elder-first-ui`)
+- **Moved ElevenLabs Voice Cloning & TTS Strictly Server-Side**:
+  - Installed official `@elevenlabs/elevenlabs-js` (`^2.85.0`), initialized `ELEVENLABS_API_KEY` via `@elevenlabs/cli` onboarding into gitignored `.env`, and updated `dev:api` in [package.json](package.json) to load `.env` (`node --env-file-if-exists=.env --import tsx apps/api/src/local.ts`).
+  - Added [apps/api/src/elevenlabs.ts](apps/api/src/elevenlabs.ts) (`client.voices.ivc.create` and `client.textToSpeech.convert` with `eleven_multilingual_v2`) and wired authenticated routes `GET /v1/apnapan/status`, `POST /v1/apnapan/clone` (5 MiB multipart limit), and `POST /v1/apnapan/speak` in [apps/api/src/api.ts](apps/api/src/api.ts) and [apps/api/src/local.ts](apps/api/src/local.ts).
+  - Removed all client-side ElevenLabs keys, `VITE_ELEVENLABS_API_KEY`, password key inputs, and Vite dev proxy from [apps/web/vite.config.ts](apps/web/vite.config.ts), [apps/web/.env.example](apps/web/.env.example), [apnapanVoice.ts](apps/web/src/utils/apnapanVoice.ts), [ApnapanStudio.tsx](apps/web/src/components/ApnapanStudio.tsx), and [AdvisoryCard.tsx](apps/web/src/components/AdvisoryCard.tsx); wired [apps/web/src/api/client.ts](apps/web/src/api/client.ts) to call the backend endpoints using the authenticated device bearer token.
+- **Verification**:
+  - `npm run check` passed: ESLint (`0` errors), root + `@sahaara/web` `tsc`, `21/21` Node tests (`tests/backend.test.ts` includes mocked `/v1/apnapan/*` auth/clone/speak coverage), `38/38` Vitest tests across `7` files (zero live ElevenLabs calls during tests), `dist/lambda.cjs`, and Vite production build (`apps/web/dist`).
+  - Verified server-side `ELEVENLABS_API_KEY` onboarding via `npx -y @elevenlabs/cli@latest onboard check --written --env-path .env` (`offer_test`); live text-to-speech credit test awaits user confirmation.

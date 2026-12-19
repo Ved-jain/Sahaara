@@ -6,6 +6,7 @@ import type { familyService, Principal } from './family.js';
 import { assess, compareUpcomingHour, findWindow } from '../../../packages/core/src/index.js';
 import { coarseLocation, ForecastUnavailable } from './environment.js';
 import type { environmentService, Store } from './environment.js';
+import type { ApnapanVoiceService } from './elevenlabs.js';
 
 const advisoryText = {
   favourable: {
@@ -67,6 +68,48 @@ const defaults: Preferences = {
 const scopes = ['environment:read', 'voice:read', 'preferences:write'];
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const bodyLimit = 4096;
+const audioUploadLimit = 5 * 1024 * 1024;
+const apnapanSpeakInput = z.strictObject({
+  voiceId: z.string().trim().min(1).max(128),
+  text: z.string().trim().min(1).max(800),
+  language: language.optional().default('hi'),
+});
+
+async function readMultipartAudio(request: Request) {
+  const contentType = request.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().includes('multipart/form-data')) {
+    throw new HttpError(400, 'INVALID_INPUT', 'Expected multipart/form-data audio upload.');
+  }
+  const declaredLength = Number(request.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > audioUploadLimit) {
+    throw new HttpError(400, 'INVALID_INPUT', 'Voice sample must be 5 MB or smaller.');
+  }
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new HttpError(400, 'INVALID_INPUT', 'Could not parse multipart audio upload.');
+  }
+  const speakerName = z.string().trim().min(1).max(40).parse(form.get('name'));
+  const file = form.get('file');
+  if (!(file instanceof Blob) || file.size === 0) {
+    throw new HttpError(400, 'INVALID_INPUT', 'Attach a non-empty voice sample file.');
+  }
+  if (file.size > audioUploadLimit) {
+    throw new HttpError(400, 'INVALID_INPUT', 'Voice sample must be 5 MB or smaller.');
+  }
+  const audioBytes = new Uint8Array(await file.arrayBuffer());
+  if (audioBytes.byteLength === 0 || audioBytes.byteLength > audioUploadLimit) {
+    throw new HttpError(400, 'INVALID_INPUT', 'Voice sample must be between 1 byte and 5 MB.');
+  }
+  const filename = file instanceof File && file.name ? file.name : 'family-voice.webm';
+  return {
+    speakerName,
+    audioBytes,
+    contentType: file.type || 'audio/webm',
+    filename,
+  };
+}
 
 async function jsonBody(request: Request) {
   const reader = request.body?.getReader();
@@ -91,8 +134,8 @@ async function jsonBody(request: Request) {
   }
 }
 
-export function createApi(options: { store: Store; environment: ReturnType<typeof environmentService>; voice: Voice; family?: ReturnType<typeof familyService> }) {
-  const { store, environment, voice, family } = options;
+export function createApi(options: { store: Store; environment: ReturnType<typeof environmentService>; voice: Voice; family?: ReturnType<typeof familyService>; apnapan?: ApnapanVoiceService }) {
+  const { store, environment, voice, family, apnapan } = options;
   async function authenticate(request: Request) {
     const token = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
     const principal = token && await store.get<Principal>(`TOKEN#${digest(token)}`);
@@ -117,6 +160,25 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
     const principal = await authenticate(request);
     if (method === 'GET' && path === '/v1/me') {
       return { data: { principalId: principal.principalId, role: principal.role, scopes: principal.role === 'adult' ? scopes : ['family:read'] } };
+    }
+    if (method === 'GET' && path === '/v1/apnapan/status') {
+      return { data: { configured: Boolean(apnapan?.isConfigured()) } };
+    }
+    if (method === 'POST' && path === '/v1/apnapan/clone') {
+      if (!apnapan?.isConfigured()) {
+        throw new HttpError(503, 'APNAPAN_NOT_CONFIGURED', 'Server ElevenLabs API key is not configured.');
+      }
+      const upload = await readMultipartAudio(request);
+      const { voiceId } = await apnapan.cloneVoice(upload);
+      return { status: 201, data: { voiceId, speakerName: upload.speakerName } };
+    }
+    if (method === 'POST' && path === '/v1/apnapan/speak') {
+      if (!apnapan?.isConfigured()) {
+        throw new HttpError(503, 'APNAPAN_NOT_CONFIGURED', 'Server ElevenLabs API key is not configured.');
+      }
+      const payload = apnapanSpeakInput.parse(await jsonBody(request));
+      const { audioBase64, contentType } = await apnapan.synthesizeSpeech(payload);
+      return { data: { audioBase64, contentType } };
     }
     const shared = await family?.route(path, method, principal, () => jsonBody(request), ip);
     if (shared !== undefined) return { data: shared };

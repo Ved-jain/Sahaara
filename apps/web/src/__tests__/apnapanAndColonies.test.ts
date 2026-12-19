@@ -88,7 +88,6 @@ describe('Apnapan voice profile and Delhi colony precautions', () => {
       speakerName: 'वेद',
       greetingDataUrl: null,
       elevenLabsVoiceId: null,
-      elevenLabsApiKey: null,
       updatedAt: '2026-12-19T06:30:00.000Z',
     });
     const loaded = loadApnapanProfile();

@@ -9,7 +9,6 @@ export interface ApnapanProfile {
   speakerName: string;
   greetingDataUrl: string | null;
   elevenLabsVoiceId: string | null;
-  elevenLabsApiKey: string | null;
   updatedAt: string;
 }
 
@@ -45,10 +44,6 @@ export function loadApnapanProfile(): ApnapanProfile | null {
       elevenLabsVoiceId:
         typeof parsed.elevenLabsVoiceId === 'string' && parsed.elevenLabsVoiceId.trim()
           ? parsed.elevenLabsVoiceId.trim()
-          : null,
-      elevenLabsApiKey:
-        typeof parsed.elevenLabsApiKey === 'string' && parsed.elevenLabsApiKey.trim()
-          ? parsed.elevenLabsApiKey.trim()
           : null,
       updatedAt: parsed.updatedAt,
     };
@@ -154,92 +149,12 @@ export function buildSpokenGuidanceText(
   return combined;
 }
 
-export function getEffectiveElevenLabsKey(profile: ApnapanProfile | null): string | null {
-  const userKey = profile?.elevenLabsApiKey?.trim();
-  if (userKey) return userKey;
-  const envKey = (import.meta.env.VITE_ELEVENLABS_API_KEY as string | undefined)?.trim();
-  return envKey || null;
-}
-
-function getElevenLabsBaseUrl(): string {
-  // Route through Vite's server proxy in local dev to avoid browser CORS rejections.
-  return import.meta.env.DEV ? '/elevenlabs-api/v1' : 'https://api.elevenlabs.io/v1';
-}
-
-async function formatElevenLabsFailure(response: Response): Promise<string> {
-  let detail = '';
-  try {
-    const json = (await response.json()) as { detail?: { message?: string; status?: string } | string };
-    if (typeof json.detail === 'string') detail = json.detail;
-    else if (json.detail?.message) detail = json.detail.message;
-  } catch {
-    // Ignore non-JSON body.
+/** Decodes base64 audio returned by `/v1/apnapan/speak` into an object URL for playback. */
+export function base64AudioToObjectUrl(audioBase64: string, contentType = 'audio/mpeg'): string {
+  const binary = atob(audioBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
   }
-  if (response.status === 401 || response.status === 403 || detail.toLowerCase().includes('clone')) {
-    return `ElevenLabs requires a valid API key on Starter plan+ for voice cloning (${response.status}).${detail ? ` ${detail}` : ''}`;
-  }
-  return `ElevenLabs request failed (${response.status})${detail ? `: ${detail}` : ''}.`;
-}
-
-/**
- * Uploads a recorded family audio sample to ElevenLabs Instant Voice Cloning when an API key
- * is provided via Settings or VITE_ELEVENLABS_API_KEY.
- */
-export async function cloneVoiceWithElevenLabs(
-  sample: Blob,
-  speakerName: string,
-  apiKey: string,
-): Promise<string> {
-  const form = new FormData();
-  form.append('name', `Sahaara-${speakerName.trim() || 'Family'}`);
-  form.append('description', 'Apnapan family voice companion for elder morning walk guidance');
-  form.append('remove_background_noise', 'true');
-  const ext = sample.type.includes('mp4') ? 'm4a' : sample.type.includes('mpeg') ? 'mp3' : 'webm';
-  form.append('files', sample, `apnapan-sample.${ext}`);
-
-  const response = await fetch(`${getElevenLabsBaseUrl()}/voices/add`, {
-    method: 'POST',
-    headers: { 'xi-api-key': apiKey.trim() },
-    body: form,
-  });
-
-  if (!response.ok) {
-    throw new Error(await formatElevenLabsFailure(response));
-  }
-  const data = (await response.json()) as { voice_id?: string };
-  if (!data.voice_id) {
-    throw new Error('ElevenLabs did not return a voice_id.');
-  }
-  return data.voice_id;
-}
-
-/**
- * Generates spoken multilingual audio in the cloned loved-one voice using ElevenLabs TTS.
- */
-export async function synthesizeElevenLabsAudio(
-  text: string,
-  voiceId: string,
-  apiKey: string,
-): Promise<string> {
-  const response = await fetch(
-    `${getElevenLabsBaseUrl()}/text-to-speech/${encodeURIComponent(voiceId)}`,
-    {
-      method: 'POST',
-      headers: {
-        'xi-api-key': apiKey.trim(),
-        'Content-Type': 'application/json',
-        Accept: 'audio/mpeg',
-      },
-      body: JSON.stringify({
-        text,
-        model_id: 'eleven_multilingual_v2',
-        voice_settings: { stability: 0.55, similarity_boost: 0.8 },
-      }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(await formatElevenLabsFailure(response));
-  }
-  const blob = await response.blob();
-  return URL.createObjectURL(blob);
+  return URL.createObjectURL(new Blob([bytes], { type: contentType }));
 }

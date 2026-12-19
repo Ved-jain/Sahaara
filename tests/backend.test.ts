@@ -178,3 +178,63 @@ test('relative comparison keeps absolute advisory thresholds and skips stale or 
   assert.equal(compareUpcomingHour(data, current, now + 91 * 60_000, null), null);
   assert.equal(compareUpcomingHour(data, { ...current, usAqi: null }, now, null), null);
 });
+
+test('server-side Apnapan status, voice cloning upload, and speech routes work with auth', async () => {
+  const store = memoryStore();
+  const forecasts = environmentService(store, async input =>
+    Response.json(String(input).includes('air-quality') ? air : weather));
+  let capturedSpeaker = '';
+  let capturedText = '';
+  const api = createApi({
+    store,
+    environment: forecasts,
+    voice: async () => null,
+    apnapan: {
+      isConfigured: () => true,
+      async cloneVoice(input) {
+        capturedSpeaker = input.speakerName;
+        assert.ok(input.audioBytes.byteLength > 0);
+        return { voiceId: 'voice_test_123' };
+      },
+      async synthesizeSpeech(input) {
+        capturedText = input.text;
+        return {
+          audioBase64: Buffer.from('ID3-mock-mp3').toString('base64'),
+          contentType: 'audio/mpeg',
+        };
+      },
+    },
+  });
+  const request = (path: string, init?: RequestInit) => api(new Request(`http://localhost/v1${path}`, init));
+
+  assert.equal((await request('/apnapan/status')).status, 401);
+  const device = await request('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) });
+  const { data: { token } } = await device.json();
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const statusRes = await request('/apnapan/status', { headers });
+  assert.equal(statusRes.status, 200);
+  assert.deepEqual((await statusRes.json()).data, { configured: true });
+
+  const invalidClone = await request('/apnapan/clone', { method: 'POST', headers, body: '{}' });
+  assert.equal(invalidClone.status, 400);
+
+  const form = new FormData();
+  form.append('name', 'Ved');
+  form.append('file', new Blob(['mock-audio-bytes'], { type: 'audio/webm' }), 'sample.webm');
+  const cloneRes = await request('/apnapan/clone', { method: 'POST', headers, body: form });
+  assert.equal(cloneRes.status, 201);
+  assert.deepEqual((await cloneRes.json()).data, { voiceId: 'voice_test_123', speakerName: 'Ved' });
+  assert.equal(capturedSpeaker, 'Ved');
+
+  const speakRes = await request('/apnapan/speak', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ voiceId: 'voice_test_123', text: 'सुबह की हवा ठंडी है।', language: 'hi' }),
+  });
+  assert.equal(speakRes.status, 200);
+  const spoken = (await speakRes.json()).data;
+  assert.equal(spoken.contentType, 'audio/mpeg');
+  assert.equal(Buffer.from(spoken.audioBase64, 'base64').toString('utf8'), 'ID3-mock-mp3');
+  assert.equal(capturedText, 'सुबह की हवा ठंडी है।');
+});

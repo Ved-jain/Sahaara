@@ -11,7 +11,7 @@
     "packages/core"
   ],
   "scripts": {
-    "dev:api": "node --import tsx apps/api/src/local.ts",
+    "dev:api": "node --env-file-if-exists=.env --import tsx apps/api/src/local.ts",
     "dev:web": "npm --workspace apps/web run dev",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && npm --workspace apps/web run typecheck",
@@ -25,6 +25,7 @@
     "@aws-sdk/client-s3": "^3.1192.0",
     "@aws-sdk/lib-dynamodb": "^3.1192.0",
     "@aws-sdk/s3-request-presigner": "^3.1192.0",
+    "@elevenlabs/elevenlabs-js": "^2.85.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

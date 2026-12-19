@@ -122,6 +122,15 @@ function createMockClient(config: {
         expiresAt: new Date(Date.now() + 300_000).toISOString(),
       };
     }),
+    getApnapanStatus: vi.fn(async () => ({ configured: true })),
+    cloneApnapanVoice: vi.fn(async (_sample: Blob, speakerName: string) => ({
+      voiceId: 'voice_clone_mock_1',
+      speakerName,
+    })),
+    speakApnapan: vi.fn(async () => ({
+      audioBase64: btoa('ID3-mock-audio'),
+      contentType: 'audio/mpeg',
+    })),
   };
 
   return client;
@@ -742,6 +751,63 @@ describe('Sahaara App', () => {
     } finally {
       vi.unstubAllGlobals();
       delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
+    }
+  });
+
+  it('clones uploaded Apnapan sample via backend and speaks daily guidance in cloned voice without browser API keys', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-cloned'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    try {
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+      });
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Family' }));
+      expect(await screen.findByText(/Apnapan — Loved One’s Voice/i)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/ElevenLabs API Key/i)).not.toBeInTheDocument();
+
+      const nameInput = screen.getByLabelText('Your first name');
+      await user.type(nameInput, 'Ved');
+
+      const uploadInput = document.getElementById('apnapan-audio-upload-onboarding') as HTMLInputElement;
+      const sampleFile = new File(['mock-voice-data'], 'ved.webm', { type: 'audio/webm' });
+      await user.upload(uploadInput, sampleFile);
+
+      await waitFor(() => {
+        expect(client.cloneApnapanVoice).toHaveBeenCalledWith(sampleFile, 'Ved');
+      });
+      expect(await screen.findByText('Apnapan voice is ready')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Today' }));
+      const listenButton = await screen.findByRole('button', { name: /Listen in Ved’s voice/i });
+      await user.click(listenButton);
+
+      await waitFor(() => {
+        expect(client.speakApnapan).toHaveBeenCalledWith(
+          'voice_clone_mock_1',
+          expect.stringMatching(/Hello, this is Ved\./),
+          'en',
+        );
+      });
+    } finally {
+      if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
+      else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
+      if (origRevokeObjectUrl) Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectUrl);
+      else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
+      localStorage.clear();
     }
   });
 });
