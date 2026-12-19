@@ -131,8 +131,17 @@ export interface SavedLocationDisplay {
   source: 'preset' | 'gps' | 'custom';
 }
 
+export interface ApnapanVoiceOption {
+  voiceId: string;
+  name: string;
+  category?: string;
+}
+
 export interface ApnapanStatusResponse {
   configured: boolean;
+  canClone?: boolean;
+  tier?: string | null;
+  voices?: ApnapanVoiceOption[];
 }
 
 export interface ApnapanCloneResponse {

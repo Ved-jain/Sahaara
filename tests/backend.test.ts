@@ -191,6 +191,14 @@ test('server-side Apnapan status, voice cloning upload, and speech routes work w
     voice: async () => null,
     apnapan: {
       isConfigured: () => true,
+      async getStatus() {
+        return {
+          configured: true,
+          canClone: true,
+          tier: 'starter',
+          voices: [{ voiceId: 'voice_test_123', name: 'Sarah', category: 'premade' }],
+        };
+      },
       async cloneVoice(input) {
         capturedSpeaker = input.speakerName;
         assert.ok(input.audioBytes.byteLength > 0);
@@ -214,7 +222,12 @@ test('server-side Apnapan status, voice cloning upload, and speech routes work w
 
   const statusRes = await request('/apnapan/status', { headers });
   assert.equal(statusRes.status, 200);
-  assert.deepEqual((await statusRes.json()).data, { configured: true });
+  assert.deepEqual((await statusRes.json()).data, {
+    configured: true,
+    canClone: true,
+    tier: 'starter',
+    voices: [{ voiceId: 'voice_test_123', name: 'Sarah', category: 'premade' }],
+  });
 
   const invalidClone = await request('/apnapan/clone', { method: 'POST', headers, body: '{}' });
   assert.equal(invalidClone.status, 400);

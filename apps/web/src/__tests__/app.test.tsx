@@ -122,7 +122,12 @@ function createMockClient(config: {
         expiresAt: new Date(Date.now() + 300_000).toISOString(),
       };
     }),
-    getApnapanStatus: vi.fn(async () => ({ configured: true })),
+    getApnapanStatus: vi.fn(async () => ({
+      configured: true,
+      canClone: true,
+      tier: 'starter',
+      voices: [{ voiceId: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah', category: 'premade' }],
+    })),
     cloneApnapanVoice: vi.fn(async (_sample: Blob, speakerName: string) => ({
       voiceId: 'voice_clone_mock_1',
       speakerName,
@@ -798,6 +803,63 @@ describe('Sahaara App', () => {
       await waitFor(() => {
         expect(client.speakApnapan).toHaveBeenCalledWith(
           'voice_clone_mock_1',
+          expect.stringMatching(/Hello, this is Ved\./),
+          'en',
+        );
+      });
+    } finally {
+      if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
+      else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
+      if (origRevokeObjectUrl) Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectUrl);
+      else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
+      localStorage.clear();
+    }
+  });
+
+  it('uses premade ElevenLabs narrator voice cleanly when server tier is free (canClone: false)', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-narrator'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    try {
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+      });
+      client.getApnapanStatus = vi.fn(async () => ({
+        configured: true,
+        canClone: false,
+        tier: 'free',
+        voices: [{ voiceId: 'CwhRBWXzGAHq8TQ4Fs17', name: 'Roger', category: 'premade' }],
+      }));
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Family' }));
+      expect(
+        await screen.findByLabelText(/Choose ElevenLabs voice for full weather forecast/i),
+      ).toBeInTheDocument();
+
+      await user.type(screen.getByLabelText('Your first name'), 'Ved');
+      await user.click(screen.getByRole('button', { name: 'Use selected ElevenLabs voice' }));
+
+      expect(await screen.findByText('Apnapan voice is ready')).toBeInTheDocument();
+      expect(client.cloneApnapanVoice).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: 'Today' }));
+      await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
+
+      await waitFor(() => {
+        expect(client.speakApnapan).toHaveBeenCalledWith(
+          'CwhRBWXzGAHq8TQ4Fs17',
           expect.stringMatching(/Hello, this is Ved\./),
           'en',
         );

@@ -162,7 +162,11 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
       return { data: { principalId: principal.principalId, role: principal.role, scopes: principal.role === 'adult' ? scopes : ['family:read'] } };
     }
     if (method === 'GET' && path === '/v1/apnapan/status') {
-      return { data: { configured: Boolean(apnapan?.isConfigured()) } };
+      return {
+        data: apnapan
+          ? await apnapan.getStatus()
+          : { configured: false, canClone: false, tier: null, voices: [] },
+      };
     }
     if (method === 'POST' && path === '/v1/apnapan/clone') {
       if (!apnapan?.isConfigured()) {

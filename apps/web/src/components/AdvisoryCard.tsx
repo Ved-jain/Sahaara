@@ -114,6 +114,7 @@ export function AdvisoryCard({
   const greetingAudioRef = useRef<HTMLAudioElement | null>(null);
   const speechRef = useRef<SpeechSynthesisUtterance | null>(null);
   const clonedUrlRef = useRef<string | null>(null);
+  const playbackSessionRef = useRef(0);
 
   const [playbackState, setPlaybackState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
   const [speechNotice, setSpeechNotice] = useState<'apnapan' | 'device' | null>(null);
@@ -141,6 +142,7 @@ export function AdvisoryCard({
   );
 
   function stopAllAudio() {
+    playbackSessionRef.current += 1;
     if (audioRef.current) {
       audioRef.current.pause();
     }
@@ -305,22 +307,58 @@ export function AdvisoryCard({
       }
     }
 
-    // Priority 1: Server-side ElevenLabs cloned voice if configured in Apnapan Studio / Settings
+    // Priority 1: Server-side ElevenLabs voice (cloned or Free-tier narrator + personal recorded intro)
     if (hasElevenLabs && apnapan?.elevenLabsVoiceId && client && speechTextToSpeak) {
+      const sessionId = ++playbackSessionRef.current;
       setSynthesizingAi(true);
       setPlaybackError(null);
       try {
-        const result = await client.speakApnapan(
+        const ttsPromise = client.speakApnapan(
           apnapan.elevenLabsVoiceId,
           speechTextToSpeak,
           language,
         );
+        if (apnapan.voiceKind === 'narrator' && apnapan.greetingDataUrl) {
+          try {
+            const greeting = new Audio(apnapan.greetingDataUrl);
+            greetingAudioRef.current = greeting;
+            setSpeechNotice('apnapan');
+            setPlaybackState('playing');
+            const greetingDone = new Promise<void>(resolve => {
+              greeting.onended = () => {
+                if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
+                resolve();
+              };
+              greeting.onerror = () => {
+                if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
+                resolve();
+              };
+            });
+            await greeting.play();
+            if (playbackSessionRef.current !== sessionId) return;
+            setSynthesizingAi(false);
+            await greetingDone;
+          } catch {
+            greetingAudioRef.current = null;
+          }
+          if (playbackSessionRef.current !== sessionId) return;
+          const result = await ttsPromise;
+          if (playbackSessionRef.current !== sessionId) return;
+          setSynthesizingAi(false);
+          const objectUrl = base64AudioToObjectUrl(result.audioBase64, result.contentType);
+          clonedUrlRef.current = objectUrl;
+          await startAudioElement(objectUrl, 'apnapan');
+          return;
+        }
+        const result = await ttsPromise;
+        if (playbackSessionRef.current !== sessionId) return;
         const objectUrl = base64AudioToObjectUrl(result.audioBase64, result.contentType);
         clonedUrlRef.current = objectUrl;
         setSynthesizingAi(false);
         await startAudioElement(objectUrl, 'apnapan');
         return;
       } catch (err) {
+        if (playbackSessionRef.current !== sessionId) return;
         setSynthesizingAi(false);
         setPlaybackError(err instanceof Error ? err.message : t.voicePlaybackFailed);
         return;
@@ -529,9 +567,13 @@ export function AdvisoryCard({
               {speechNotice === 'apnapan' && playbackState === 'playing' ? (
                 <p className="text-sm font-medium text-ink-muted">
                   {hasElevenLabs
-                    ? hi
-                      ? 'ElevenLabs अपनापन क्लोन आवाज़ में पूरा मौसम सुनाया जा रहा है।'
-                      : 'Speaking full forecast in ElevenLabs cloned Apnapan voice.'
+                    ? apnapan?.voiceKind === 'narrator'
+                      ? hi
+                        ? 'आपकी आवाज़ में अभिवादन और ElevenLabs AI आवाज़ में पूरा मौसम सुनाया जा रहा है।'
+                        : 'Playing your personal greeting followed by ElevenLabs AI speech.'
+                      : hi
+                        ? 'ElevenLabs अपनापन क्लोन आवाज़ में पूरा मौसम सुनाया जा रहा है।'
+                        : 'Speaking full forecast in ElevenLabs cloned Apnapan voice.'
                     : hi
                       ? 'पहले आपकी रिकॉर्डिंग चली, फिर फ़ोन की आवाज़। पूरे मौसम को अपनी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में अपनी आवाज़ जोड़ें।'
                       : 'Playing your recorded clip followed by device voice. Clone your voice in Settings → Apnapan to hear the full forecast in your voice.'}

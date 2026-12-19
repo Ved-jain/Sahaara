@@ -9,6 +9,7 @@ export interface ApnapanProfile {
   speakerName: string;
   greetingDataUrl: string | null;
   elevenLabsVoiceId: string | null;
+  voiceKind?: 'cloned' | 'narrator' | null;
   updatedAt: string;
 }
 
@@ -45,6 +46,12 @@ export function loadApnapanProfile(): ApnapanProfile | null {
         typeof parsed.elevenLabsVoiceId === 'string' && parsed.elevenLabsVoiceId.trim()
           ? parsed.elevenLabsVoiceId.trim()
           : null,
+      voiceKind:
+        parsed.voiceKind === 'cloned' || parsed.voiceKind === 'narrator'
+          ? parsed.voiceKind
+          : typeof parsed.elevenLabsVoiceId === 'string' && parsed.elevenLabsVoiceId.trim()
+            ? 'cloned'
+            : null,
       updatedAt: parsed.updatedAt,
     };
   } catch {
