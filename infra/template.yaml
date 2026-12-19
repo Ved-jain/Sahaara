@@ -17,6 +17,9 @@ Parameters:
     Type: String
     Default: ''
     NoEcho: true
+  CustomVoiceUrl:
+    Type: String
+    Default: ''
 Resources:
   Api:
     Type: AWS::Serverless::HttpApi
@@ -74,14 +77,15 @@ Resources:
       Runtime: nodejs24.x
       Handler: lambda.handler
       CodeUri: ../dist/
-      MemorySize: 256
-      Timeout: 18
+      MemorySize: 512
+      Timeout: 29
       Environment:
         Variables:
           TABLE_NAME: !Ref StateTable
           AUDIO_BUCKET: !Ref AudioBucket
           HINDI_VOICE: !Ref HindiVoice
           ELEVENLABS_API_KEY: !Ref ElevenLabsApiKey
+          CUSTOM_VOICE_URL: !Ref CustomVoiceUrl
       LoggingConfig:
         LogGroup: !Ref ApiLogs
       Policies:

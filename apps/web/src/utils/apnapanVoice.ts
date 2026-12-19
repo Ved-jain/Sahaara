@@ -165,3 +165,88 @@ export function base64AudioToObjectUrl(audioBase64: string, contentType = 'audio
   }
   return URL.createObjectURL(new Blob([bytes], { type: contentType }));
 }
+
+function encodeMonoPcmWav(samples: Float32Array, sampleRate: number): Blob {
+  const out = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(out);
+  const writeAscii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const clamped = Math.max(-1, Math.min(1, samples[i] ?? 0));
+    view.setInt16(44 + i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+  return new Blob([out], { type: 'audio/wav' });
+}
+
+/**
+ * Normalizes recorded browser audio (`webm`/`mp4`/uploaded clips) into a compact <= 18s 16 kHz mono WAV
+ * so zero-shot voice cloning works cleanly across Chrome, Safari, Android, and AWS Lambda.
+ */
+export async function prepareVoiceSampleForCloning(blob: Blob): Promise<Blob> {
+  if (typeof window === 'undefined') return blob;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return blob;
+
+  let ctx: AudioContext | null = null;
+  try {
+    ctx = new AudioCtx();
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const srcRate = decoded.sampleRate;
+    const channelCount = decoded.numberOfChannels;
+    const maxInputSamples = Math.min(decoded.length, Math.round(srcRate * 18));
+    if (maxInputSamples <= 0 || channelCount <= 0) return blob;
+
+    const mono = new Float32Array(maxInputSamples);
+    for (let ch = 0; ch < channelCount; ch++) {
+      const data = decoded.getChannelData(ch);
+      for (let i = 0; i < maxInputSamples; i++) {
+        mono[i] = (mono[i] ?? 0) + (data[i] ?? 0) / channelCount;
+      }
+    }
+
+    const targetRate = 16_000;
+    const targetLen = Math.max(1, Math.round((maxInputSamples * targetRate) / srcRate));
+    const resampled = new Float32Array(targetLen);
+    const ratio = srcRate / targetRate;
+    for (let i = 0; i < targetLen; i++) {
+      const pos = i * ratio;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const s0 = mono[idx] ?? 0;
+      const s1 = mono[Math.min(idx + 1, maxInputSamples - 1)] ?? s0;
+      resampled[i] = s0 + (s1 - s0) * frac;
+    }
+
+    return encodeMonoPcmWav(resampled, targetRate);
+  } catch {
+    return blob;
+  } finally {
+    await ctx?.close().catch(() => undefined);
+  }
+}
+
+export function blobToDataUrl(blob: Blob, maxBytes = 1_200_000): Promise<string | null> {
+  if (blob.size > maxBytes || typeof FileReader === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+}

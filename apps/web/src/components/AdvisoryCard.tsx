@@ -138,7 +138,7 @@ export function AdvisoryCard({
     typeof SpeechSynthesisUtterance !== 'undefined';
 
   const canPlayAnything = Boolean(
-    audioUrl || (visibleVoiceText && (hasBrowserSpeech || hasElevenLabs || hasGreetingAudio)),
+    audioUrl || (speechTextToSpeak && (hasBrowserSpeech || hasElevenLabs || hasGreetingAudio)),
   );
 
   function stopAllAudio() {
@@ -297,8 +297,13 @@ export function AdvisoryCard({
       }
     }
 
-    if (playbackState === 'paused' && audio && (clonedUrlRef.current || (audioUrl && !isAudioUrlExpired(voice)))) {
+    if (
+      (playbackState === 'paused' || playbackState === 'ended') &&
+      audio &&
+      (clonedUrlRef.current || (audioUrl && !isAudioUrlExpired(voice)))
+    ) {
       try {
+        if (playbackState === 'ended') audio.currentTime = 0;
         await audio.play();
         setPlaybackState('playing');
         return;
@@ -572,8 +577,8 @@ export function AdvisoryCard({
                         ? 'आपकी आवाज़ में अभिवादन और ElevenLabs AI आवाज़ में पूरा मौसम सुनाया जा रहा है।'
                         : 'Playing your personal greeting followed by ElevenLabs AI speech.'
                       : hi
-                        ? 'ElevenLabs अपनापन क्लोन आवाज़ में पूरा मौसम सुनाया जा रहा है।'
-                        : 'Speaking full forecast in ElevenLabs cloned Apnapan voice.'
+                        ? 'अपनापन कस्टम क्लोन आवाज़ में पूरा मौसम सुनाया जा रहा है।'
+                        : 'Speaking full forecast in your cloned Apnapan voice.'
                     : hi
                       ? 'पहले आपकी रिकॉर्डिंग चली, फिर फ़ोन की आवाज़। पूरे मौसम को अपनी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में अपनी आवाज़ जोड़ें।'
                       : 'Playing your recorded clip followed by device voice. Clone your voice in Settings → Apnapan to hear the full forecast in your voice.'}

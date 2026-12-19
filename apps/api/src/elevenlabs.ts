@@ -27,7 +27,7 @@ export interface ApnapanVoiceService {
     voiceId: string;
     text: string;
     language: 'hi' | 'en';
-  }): Promise<{ audioBase64: string; contentType: 'audio/mpeg' }>;
+  }): Promise<{ audioBase64: string; contentType: string }>;
 }
 
 const FALLBACK_NARRATOR_VOICES: ApnapanVoiceOption[] = [

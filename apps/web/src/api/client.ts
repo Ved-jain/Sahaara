@@ -350,7 +350,13 @@ export function createApiClient(options: ApiClientOptions = {}) {
     ): Promise<ApnapanCloneResponse> {
       const form = new FormData();
       form.append('name', speakerName.trim() || 'Family');
-      const ext = sample.type.includes('mp4') ? 'm4a' : sample.type.includes('mpeg') ? 'mp3' : 'webm';
+      const ext = sample.type.includes('wav')
+        ? 'wav'
+        : sample.type.includes('mp4')
+          ? 'm4a'
+          : sample.type.includes('mpeg')
+            ? 'mp3'
+            : 'webm';
       form.append('file', sample, `apnapan-sample.${ext}`);
       return authorizedRequest<ApnapanCloneResponse>(
         '/apnapan/clone',

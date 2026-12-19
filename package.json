@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "dev:api": "node --env-file-if-exists=.env --import tsx apps/api/src/local.ts",
+    "dev:voice": "apps\\voice-cloner\\.venv\\Scripts\\python.exe apps/voice-cloner/server.py",
     "dev:web": "npm --workspace apps/web run dev",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && npm --workspace apps/web run typecheck",

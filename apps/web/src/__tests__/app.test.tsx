@@ -845,11 +845,11 @@ describe('Sahaara App', () => {
 
       await user.click(screen.getByRole('button', { name: 'Family' }));
       expect(
-        await screen.findByLabelText(/Choose ElevenLabs voice for full weather forecast/i),
+        await screen.findByLabelText(/Choose AI voice for full weather forecast/i),
       ).toBeInTheDocument();
 
       await user.type(screen.getByLabelText('Your first name'), 'Ved');
-      await user.click(screen.getByRole('button', { name: 'Use selected ElevenLabs voice' }));
+      await user.click(screen.getByRole('button', { name: 'Use selected AI voice' }));
 
       expect(await screen.findByText('Apnapan voice is ready')).toBeInTheDocument();
       expect(client.cloneApnapanVoice).not.toHaveBeenCalled();
