@@ -153,3 +153,15 @@ Frontend and integration.
 - **Verification**:
   - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `35/35` Vitest tests across `6` files including `weatherInsights.test.ts`, `esbuild` + `vite build`) exited with `0`.
   - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across live Hindi (`आज`), anchored `सुबह 6:30 · घना कोहरा` demo (`सुबह 9:30 के बाद सैर करें`), English dense fog, and `My Walk`, with `0` app console errors and `0` failed API calls.
+
+### Day 2+ — Uber Monochrome Redesign, Real Weather Photography, Delhi Colonies & Apnapan Voice (`feat/elder-first-ui`)
+- **Uber-Inspired Monochrome UI & Decluttered Elder Home**:
+  - Updated [styles/index.css](apps/web/src/styles/index.css) and [index.html](apps/web/index.html) to a crisp black-and-white (`#FFFFFF` / `#F3F3F3` / `#000000`) high-contrast surface while retaining semantic status pills.
+  - Replaced heavy technical home cards with [WeatherPhotoHero.tsx](apps/web/src/components/WeatherPhotoHero.tsx) using real non-AI Wikimedia Commons photography (`apps/web/public/weather/{clear,fog,haze,night}.jpg`, attribution in `ATTRIBUTION.md`).
+  - Rebuilt `AdvisoryCard.tsx` and added [WhereAndWhenCard.tsx](apps/web/src/components/WhereAndWhenCard.tsx) so opening `Today` immediately shows direct precautions (**wear jacket/sweater when cold**, **wear mask when polluted**, **choose clearer inner-colony park or wait when foggy**) alongside best walking time and 1-tap Delhi colony switching ([delhiColonies.ts](apps/web/src/data/delhiColonies.ts)).
+  - Tucked detailed numerical meters, hourly timeline, 14-day baseline, demo mode, and sources cleanly inside the collapsed `"More weather details, hourly view & demo"` drawer in [App.tsx](apps/web/src/App.tsx).
+- **Apnapan — Loved One’s Voice & ElevenLabs Integration**:
+  - Added [apnapanVoice.ts](apps/web/src/utils/apnapanVoice.ts) and [ApnapanStudio.tsx](apps/web/src/components/ApnapanStudio.tsx) inside the `Family` tab so distant relatives can choose relationship + name, record up to 90s (`MediaRecorder`) or upload a 1–2 min audio clip, optionally connect **ElevenLabs Instant Voice Cloning** (`eleven_multilingual_v2`), and personalize daily spoken home precautions (`"Listen in <Name>’s voice"`).
+- **Verification**:
+  - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `37/37` Vitest tests across `7` files including `apnapanAndColonies.test.ts`, `esbuild` + `vite build`) exited with `0`.
+  - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across live Hindi (`आज`, `haze.jpg`, jacket + mask + Delhi colonies), `सुबह 6:30 · घना कोहरा` demo (`fog.jpg`, `सुबह 9:30 के बाद सैर करें`), and `परिवार` Apnapan flow (`अपनापन · वेद`), with `0` app console errors and `0` failed HTTP/image requests.
