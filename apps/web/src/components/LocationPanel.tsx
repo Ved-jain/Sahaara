@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { LocateFixed, MapPin, RefreshCw, X } from 'lucide-react';
 import type { Coordinates, Language, SavedLocationDisplay } from '../api/types';
+import { DELHI_COLONY_SPOTS } from '../data/delhiColonies';
 import { CITY_PRESETS, type CityPreset } from '../data/presets';
 import type { Translations } from '../i18n/translations';
 import { roundCoarseCoordinate } from '../utils/format';
@@ -210,6 +211,35 @@ export function LocationPanel({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <h3 className="text-base font-bold text-ink">
+              {language === 'hi' ? 'दिल्ली की कॉलोनियाँ व पार्क' : 'Delhi colonies & parks'}
+            </h3>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {DELHI_COLONY_SPOTS.map(spot => (
+                <button
+                  key={spot.id}
+                  type="button"
+                  onClick={() =>
+                    onSelectPreset({
+                      id: `colony-${spot.id}`,
+                      nameEn: spot.nameEn,
+                      nameHi: spot.nameHi,
+                      regionEn: 'Delhi NCR',
+                      regionHi: 'दिल्ली एनसीआर',
+                      lat: spot.lat,
+                      lon: spot.lon,
+                      timeZone: 'Asia/Kolkata',
+                    })
+                  }
+                  className="min-h-11 rounded-full border border-border bg-surface-subtle px-3.5 py-1.5 text-sm font-semibold text-ink hover:bg-brand-soft"
+                >
+                  {language === 'hi' ? spot.nameHi : spot.nameEn}
+                </button>
+              ))}
             </div>
           </div>
 

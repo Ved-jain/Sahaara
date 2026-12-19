@@ -4,7 +4,6 @@ import type { ComfortRange, HourlyReading, Language } from '../api/types';
 import type { Translations } from '../i18n/translations';
 import { formatNumber, formatVisibility, hasNumericValue } from '../utils/format';
 import { assessDewPointFogRisk } from '../utils/weatherInsights';
-import { SightlineDiagram } from './MorningSceneIllustration';
 
 interface EnvironmentDepthCardProps {
   current: HourlyReading | null;
@@ -226,12 +225,6 @@ export function EnvironmentDepthCard({
         </div>
 
         <p className="mt-1.5 text-base leading-relaxed text-ink">{fog.meaning}</p>
-
-        <SightlineDiagram
-          visibilityM={current?.visibilityM}
-          fresh={weatherFresh}
-          labels={t.sightlineLabels}
-        />
 
         {dewRisk?.likely ? (
           <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-caution-border bg-sun-soft p-3 text-caution-ink">
