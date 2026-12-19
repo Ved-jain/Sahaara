@@ -633,7 +633,7 @@ describe('Sahaara App', () => {
     ).toBeInTheDocument();
   });
 
-  it('switches cleanly across Today, My Walk, and Family bottom tabs', async () => {
+  it('switches across Today, My Walk, Family, and Settings tabs with auto-vanish Apnapan onboarding', async () => {
     const user = userEvent.setup();
     const client = createMockClient({
       initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
@@ -652,14 +652,22 @@ describe('Sahaara App', () => {
 
     const nameInput = screen.getByLabelText('Your first name');
     await user.type(nameInput, 'Ved');
-    await user.click(screen.getByRole('button', { name: 'Save Apnapan voice' }));
+    await user.click(screen.getByRole('button', { name: 'Save & finish setup' }));
+
+    // Recorder/onboarding vanishes once saved and moves to a concise summary + Settings link
+    expect(screen.getByText('Apnapan voice is ready')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your first name')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Change audio in Settings' }));
+    expect(await screen.findByText('Change Apnapan Audio & AI Voice')).toBeInTheDocument();
+    expect(screen.getByLabelText('Your first name')).toHaveValue('Ved');
 
     await user.click(screen.getByRole('button', { name: 'Today' }));
     expect(await screen.findByRole('button', { name: /Listen in Ved’s voice/i })).toBeInTheDocument();
     localStorage.clear();
   });
 
-  it('switches into 6:30 AM dense fog demo showing jacket, mask, colony tips, and details drawer', async () => {
+  it('switches into 6:30 AM dense fog demo from Settings and inspects details drawer', async () => {
     const user = userEvent.setup();
     const client = createMockClient({
       initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
@@ -668,16 +676,18 @@ describe('Sahaara App', () => {
     render(<App apiClient={client} fetchBaseline={async () => null} />);
     expect(await screen.findByText('Walk now')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /More weather details/i }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
     await user.click(screen.getByRole('button', { name: '6:30 AM · Dense fog' }));
     expect(
       await screen.findByText(/Simulated demo morning preview — not current live weather/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/wear a warm jacket, cap, and muffler/i)).toBeInTheDocument();
     expect(screen.getByText(/wear a mask if stepping outdoors/i)).toBeInTheDocument();
+    expect(screen.getByText(/Walk after 9:30 am/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /More weather details/i }));
     expect(screen.getByText('180 m')).toBeInTheDocument();
     expect(screen.getByText(/Ground fog can thicken rapidly nearby/i)).toBeInTheDocument();
-    expect(screen.getByText(/Walk after 9:30 am/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Dense fog' }));
     expect(screen.getByText(/You noted "Dense fog" at/i)).toBeInTheDocument();

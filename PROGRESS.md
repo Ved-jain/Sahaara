@@ -165,3 +165,14 @@ Frontend and integration.
 - **Verification**:
   - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `37/37` Vitest tests across `7` files including `apnapanAndColonies.test.ts`, `esbuild` + `vite build`) exited with `0`.
   - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across live Hindi (`आज`, `haze.jpg`, jacket + mask + Delhi colonies), `सुबह 6:30 · घना कोहरा` demo (`fog.jpg`, `सुबह 9:30 के बाद सैर करें`), and `परिवार` Apnapan flow (`अपनापन · वेद`), with `0` app console errors and `0` failed HTTP/image requests.
+
+### Day 2+ — Settings Tab, Auto-Vanish Apnapan Onboarding & CORS-Free ElevenLabs Proxy (`feat/elder-first-ui`)
+- **4-Tab Navigation & Dedicated `Settings` Tab**:
+  - Added [BottomTabs.tsx](apps/web/src/components/BottomTabs.tsx) `Settings / सेटिंग्स` tab alongside `Today`, `My Walk`, and `Family`.
+  - Split [ApnapanStudio.tsx](apps/web/src/components/ApnapanStudio.tsx) into `onboarding` (auto-vanishes into a concise `"अपनापन आवाज़ सक्रिय है"` status + `"सेटिंग्स में आवाज़ बदलें"` link after setup) and `settings` (always available inside `Settings` to re-record/upload/remove audio or manage ElevenLabs API cloning).
+  - Consolidated `PreferencesPanel` and `DemoPreviewBar` cleanly inside the `Settings` tab in [App.tsx](apps/web/src/App.tsx).
+- **CORS-Free ElevenLabs Voice Cloning & Transparent Feedback**:
+  - Added `/elevenlabs-api` Vite dev proxy in [vite.config.ts](apps/web/vite.config.ts), documented `VITE_ELEVENLABS_API_KEY` in [apps/web/.env.example](apps/web/.env.example), added `getEffectiveElevenLabsKey` + clear ElevenLabs status errors in [apnapanVoice.ts](apps/web/src/utils/apnapanVoice.ts), and updated [AdvisoryCard.tsx](apps/web/src/components/AdvisoryCard.tsx) to clearly distinguish full ElevenLabs cloned synthesis from intro-clip + device-voice fallback.
+- **Verification**:
+  - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node tests, `37/37` Vitest tests across `7` files, `esbuild` + `vite build`) exited `0`.
+  - Verified live in Chrome (`390×844` on `http://localhost:5173/`) across `आज`, auto-vanishing `परिवार` onboarding, `सेटिंग्स` audio management, `0` app console errors, and `0` password-form DOM warnings.
