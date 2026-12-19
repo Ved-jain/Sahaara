@@ -9,6 +9,13 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     host: true,
+    proxy: {
+      '/elevenlabs-api': {
+        target: 'https://api.elevenlabs.io',
+        changeOrigin: true,
+        rewrite: path => path.replace(/^\/elevenlabs-api/, ''),
+      },
+    },
   },
   test: {
     environment: 'jsdom',

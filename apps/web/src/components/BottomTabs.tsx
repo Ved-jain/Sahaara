@@ -1,7 +1,7 @@
-import { Compass, Navigation, Users } from 'lucide-react';
+import { Compass, Navigation, Settings, Users } from 'lucide-react';
 import type { Translations } from '../i18n/translations';
 
-export type AppTab = 'today' | 'walk' | 'family';
+export type AppTab = 'today' | 'walk' | 'family' | 'settings';
 
 interface BottomTabsProps {
   activeTab: AppTab;
@@ -14,6 +14,7 @@ export function BottomTabs({ activeTab, t, onSelectTab }: BottomTabsProps) {
     { id: 'today', label: t.tabToday, Icon: Compass },
     { id: 'walk', label: t.tabWalk, Icon: Navigation },
     { id: 'family', label: t.tabFamily, Icon: Users },
+    { id: 'settings', label: t.tabSettings, Icon: Settings },
   ];
 
   return (
@@ -22,7 +23,7 @@ export function BottomTabs({ activeTab, t, onSelectTab }: BottomTabsProps) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur-sm"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      <div className="mx-auto grid max-w-[540px] grid-cols-3 gap-1 px-2 py-1.5">
+      <div className="mx-auto grid max-w-[540px] grid-cols-4 gap-1 px-2 py-1.5">
         {tabs.map(({ id, label, Icon }) => {
           const active = activeTab === id;
           return (
@@ -31,7 +32,7 @@ export function BottomTabs({ activeTab, t, onSelectTab }: BottomTabsProps) {
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectTab(id)}
-              className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-sm font-bold transition-colors ${
+              className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-xs font-bold transition-colors sm:text-sm ${
                 active
                   ? 'bg-brand text-white'
                   : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'

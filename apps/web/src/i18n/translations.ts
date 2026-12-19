@@ -15,6 +15,7 @@ export interface Translations {
   tabToday: string;
   tabWalk: string;
   tabFamily: string;
+  tabSettings: string;
   languageSwitchLabel: string;
   hindiLabel: string;
   englishLabel: string;
@@ -190,6 +191,7 @@ const hi: Translations = {
   tabToday: 'आज',
   tabWalk: 'मेरी सैर',
   tabFamily: 'परिवार',
+  tabSettings: 'सेटिंग्स',
   languageSwitchLabel: 'भाषा चुनें',
   hindiLabel: 'हिंदी',
   englishLabel: 'English',
@@ -420,6 +422,7 @@ const en: Translations = {
   tabToday: 'Today',
   tabWalk: 'My Walk',
   tabFamily: 'Family',
+  tabSettings: 'Settings',
   languageSwitchLabel: 'Choose language',
   hindiLabel: 'हिंदी',
   englishLabel: 'English',
