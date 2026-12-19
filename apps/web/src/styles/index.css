@@ -4,38 +4,39 @@
   --font-sans: 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-hi: 'Noto Sans Devanagari', 'Noto Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  /* Warm Morning Garden Palette: sunlit sandstone paper & calming neem green */
-  --color-canvas: #FAF8F4;
+  /* Uber-Inspired High-Contrast Monochrome System */
+  --color-canvas: #FFFFFF;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #EFECE6;
-  --color-ink: #18221D;
-  --color-ink-muted: #47544D;
-  --color-brand: #1B5E4A;
-  --color-brand-hover: #134737;
-  --color-brand-soft: #E3F1EC;
+  --color-surface-subtle: #F3F3F3;
+  --color-ink: #000000;
+  --color-ink-muted: #545454;
+  --color-brand: #000000;
+  --color-brand-hover: #262626;
+  --color-brand-soft: #EFEFEF;
   --color-sun: #9A4A06;
-  --color-sun-soft: #FEF5E4;
-  --color-border: #DDD7CB;
+  --color-sun-soft: #FFF7EB;
+  --color-border: #E2E2E2;
 
-  --color-favourable-bg: #EAF7EE;
-  --color-favourable-border: #7BC99A;
-  --color-favourable-ink: #124829;
-  --color-favourable-badge: #157342;
+  /* Functional semantic status badges kept crisp on stark white */
+  --color-favourable-bg: #EEF8F2;
+  --color-favourable-border: #B7DFC7;
+  --color-favourable-ink: #0B4A27;
+  --color-favourable-badge: #0E8345;
 
-  --color-caution-bg: #FEF6DF;
-  --color-caution-border: #EAC058;
-  --color-caution-ink: #633605;
-  --color-caution-badge: #A35306;
+  --color-caution-bg: #FFF9ED;
+  --color-caution-border: #F2D28B;
+  --color-caution-ink: #663C00;
+  --color-caution-badge: #B25E09;
 
-  --color-consider-bg: #FDECEC;
-  --color-consider-border: #E89292;
-  --color-consider-ink: #6E1818;
-  --color-consider-badge: #B32626;
+  --color-consider-bg: #FEF1F2;
+  --color-consider-border: #F4B6BC;
+  --color-consider-ink: #7A091C;
+  --color-consider-badge: #DE1135;
 
-  --color-uncertain-bg: #EFECE6;
-  --color-uncertain-border: #B4AEA1;
-  --color-uncertain-ink: #2B332F;
-  --color-uncertain-badge: #535A55;
+  --color-uncertain-bg: #F3F3F3;
+  --color-uncertain-border: #D4D4D4;
+  --color-uncertain-ink: #1F1F1F;
+  --color-uncertain-badge: #545454;
 }
 
 @layer base {
@@ -60,7 +61,7 @@
     line-height: 1.58;
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
-    -webkit-tap-highlight-color: rgba(27, 94, 74, 0.14);
+    -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
   }
 
   html[lang='hi'] body {
@@ -70,7 +71,7 @@
   html[lang='hi'] h1,
   html[lang='hi'] h2,
   html[lang='hi'] h3 {
-    line-height: 1.42;
+    line-height: 1.4;
   }
 
   button,
@@ -85,13 +86,13 @@
   }
 
   :focus-visible {
-    outline: 3px solid var(--color-brand);
+    outline: 3px solid #000000;
     outline-offset: 2px;
   }
 
   ::selection {
-    background-color: #C8E4D9;
-    color: #18221D;
+    background-color: #000000;
+    color: #FFFFFF;
   }
 }
 
