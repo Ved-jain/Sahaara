@@ -127,14 +127,36 @@ export function createApiClient(options: ApiClientOptions = {}) {
   let onboardingPromise: Promise<DeviceSession> | null = null;
   const inFlightGets = new Map<string, Promise<unknown>>();
 
-  function coalesceGet<T>(key: string, run: () => Promise<T>): Promise<T> {
-    const existing = inFlightGets.get(key) as Promise<T> | undefined;
-    if (existing) return existing;
-    const promise = run().finally(() => {
-      inFlightGets.delete(key);
+  function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (!signal) return promise;
+    if (signal.aborted) {
+      return Promise.reject(new DOMException('Request aborted', 'AbortError'));
+    }
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(new DOMException('Request aborted', 'AbortError'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        value => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(value);
+        },
+        error => {
+          signal.removeEventListener('abort', onAbort);
+          reject(error);
+        },
+      );
     });
-    inFlightGets.set(key, promise);
-    return promise;
+  }
+
+  function coalesceGet<T>(key: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    let existing = inFlightGets.get(key) as Promise<T> | undefined;
+    if (!existing) {
+      existing = run().finally(() => {
+        inFlightGets.delete(key);
+      });
+      inFlightGets.set(key, existing);
+    }
+    return raceAbort(existing, signal);
   }
 
   function hasValidSession(session: DeviceSession | null): session is DeviceSession {
@@ -259,8 +281,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     async getPreferences(signal?: AbortSignal): Promise<Preferences> {
       return coalesceGet('GET:/preferences', () =>
-        authorizedRequest<Preferences>('/preferences', { method: 'GET' }, signal),
-      );
+        authorizedRequest<Preferences>('/preferences', { method: 'GET' }),
+      signal);
     },
 
     async updatePreferences(
@@ -299,8 +321,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
         : '';
       const path = `/environment${search}`;
       return coalesceGet(`GET:${path}`, () =>
-        authorizedRequest<EnvironmentResponse>(path, { method: 'GET' }, signal),
-      );
+        authorizedRequest<EnvironmentResponse>(path, { method: 'GET' }),
+      signal);
     },
 
     async getVoice(
@@ -311,14 +333,14 @@ export function createApiClient(options: ApiClientOptions = {}) {
       const query = new URLSearchParams({ lang: language });
       const path = `/voice/${encodeURIComponent(templateId)}?${query}`;
       return coalesceGet(`GET:${path}`, () =>
-        authorizedRequest<VoiceResponse>(path, { method: 'GET' }, signal),
-      );
+        authorizedRequest<VoiceResponse>(path, { method: 'GET' }),
+      signal);
     },
 
     async getApnapanStatus(signal?: AbortSignal): Promise<ApnapanStatusResponse> {
       return coalesceGet('GET:/apnapan/status', () =>
-        authorizedRequest<ApnapanStatusResponse>('/apnapan/status', { method: 'GET' }, signal),
-      );
+        authorizedRequest<ApnapanStatusResponse>('/apnapan/status', { method: 'GET' }),
+      signal);
     },
 
     async cloneApnapanVoice(
