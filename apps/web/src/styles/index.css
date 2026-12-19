@@ -2,36 +2,40 @@
 
 @theme {
   --font-sans: 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-hi: 'Noto Sans Devanagari', 'Noto Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  --color-canvas: #F4F6F8;
+  /* Warm Morning Garden Palette: sunlit sandstone paper & calming neem green */
+  --color-canvas: #FAF8F4;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #EAEFF4;
-  --color-ink: #0D1B2A;
-  --color-ink-muted: #3D5066;
-  --color-brand: #0F4C75;
-  --color-brand-hover: #0B3A5A;
-  --color-brand-soft: #E5F0F8;
-  --color-border: #D0D9E2;
+  --color-surface-subtle: #EFECE6;
+  --color-ink: #18221D;
+  --color-ink-muted: #47544D;
+  --color-brand: #1B5E4A;
+  --color-brand-hover: #134737;
+  --color-brand-soft: #E3F1EC;
+  --color-sun: #9A4A06;
+  --color-sun-soft: #FEF5E4;
+  --color-border: #DDD7CB;
 
-  --color-favourable-bg: #ECFDF5;
-  --color-favourable-border: #6EE7B7;
-  --color-favourable-ink: #14532D;
-  --color-favourable-badge: #15803D;
+  --color-favourable-bg: #EAF7EE;
+  --color-favourable-border: #7BC99A;
+  --color-favourable-ink: #124829;
+  --color-favourable-badge: #157342;
 
-  --color-caution-bg: #FFFBEB;
-  --color-caution-border: #FCD34D;
-  --color-caution-ink: #78350F;
-  --color-caution-badge: #B45309;
+  --color-caution-bg: #FEF6DF;
+  --color-caution-border: #EAC058;
+  --color-caution-ink: #633605;
+  --color-caution-badge: #A35306;
 
-  --color-consider-bg: #FEF2F2;
-  --color-consider-border: #FCA5A5;
-  --color-consider-ink: #7F1D1D;
-  --color-consider-badge: #B91C1C;
+  --color-consider-bg: #FDECEC;
+  --color-consider-border: #E89292;
+  --color-consider-ink: #6E1818;
+  --color-consider-badge: #B32626;
 
-  --color-uncertain-bg: #F1F5F9;
-  --color-uncertain-border: #94A3B8;
-  --color-uncertain-ink: #1E293B;
-  --color-uncertain-badge: #475569;
+  --color-uncertain-bg: #EFECE6;
+  --color-uncertain-border: #B4AEA1;
+  --color-uncertain-ink: #2B332F;
+  --color-uncertain-badge: #535A55;
 }
 
 @layer base {
@@ -44,19 +48,29 @@
     scroll-behavior: smooth;
   }
 
+  html[lang='hi'] {
+    font-family: var(--font-hi);
+  }
+
   body {
     margin: 0;
     min-height: 100dvh;
     background-color: var(--color-canvas);
     color: var(--color-ink);
-    line-height: 1.55;
+    line-height: 1.58;
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
-    -webkit-tap-highlight-color: rgba(15, 76, 117, 0.14);
+    -webkit-tap-highlight-color: rgba(27, 94, 74, 0.14);
   }
 
   html[lang='hi'] body {
-    line-height: 1.65;
+    line-height: 1.72;
+  }
+
+  html[lang='hi'] h1,
+  html[lang='hi'] h2,
+  html[lang='hi'] h3 {
+    line-height: 1.42;
   }
 
   button,
@@ -67,7 +81,7 @@
   }
 
   :focus {
-    scroll-margin-bottom: 92px;
+    scroll-margin-bottom: 96px;
   }
 
   :focus-visible {
@@ -76,8 +90,8 @@
   }
 
   ::selection {
-    background-color: #BFD8EC;
-    color: #0D1B2A;
+    background-color: #C8E4D9;
+    color: #18221D;
   }
 }
 
