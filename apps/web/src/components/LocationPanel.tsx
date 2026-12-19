@@ -9,7 +9,6 @@ interface LocationPanelProps {
   language: Language;
   t: Translations;
   selectedLocation: SavedLocationDisplay | null;
-  cellKey?: string | null;
   pickerOpen: boolean;
   isLoadingEnvironment: boolean;
   onTogglePicker: () => void;
@@ -22,7 +21,6 @@ export function LocationPanel({
   language,
   t,
   selectedLocation,
-  cellKey,
   pickerOpen,
   isLoadingEnvironment,
   onTogglePicker,
@@ -46,12 +44,6 @@ export function LocationPanel({
       ? selectedLocation.labelHi
       : selectedLocation.labelEn
     : null;
-
-  const displayCell =
-    cellKey ??
-    (selectedLocation
-      ? `${roundCoarseCoordinate(selectedLocation.lat).toFixed(1)},${roundCoarseCoordinate(selectedLocation.lon).toFixed(1)}`
-      : null);
 
   function handleGpsLookup() {
     setGpsError(null);
@@ -122,12 +114,8 @@ export function LocationPanel({
               <MapPin className="h-5 w-5" strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
+              <p className="text-xs font-semibold text-ink-muted">{t.locationSectionLabel}</p>
               <p className="break-words text-lg font-bold leading-tight text-ink">{displayName}</p>
-              {displayCell ? (
-                <p className="tabular-nums text-xs font-medium text-ink-muted">
-                  {t.gridLabel}: <span translate="no">{displayCell}</span>
-                </p>
-              ) : null}
             </div>
           </div>
 

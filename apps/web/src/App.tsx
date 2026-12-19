@@ -1,5 +1,6 @@
 import { compareUpcomingHour } from '../../../packages/core/src/index';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { fetchAirQualityBaseline, type AirBaseline } from './api/baseline';
 import {
   ApiClientError,
@@ -17,18 +18,18 @@ import type {
   VoiceTemplateId,
 } from './api/types';
 import { AdvisoryCard } from './components/AdvisoryCard';
-import { EnvironmentMetrics } from './components/EnvironmentMetrics';
-import { FreshnessAndSources } from './components/FreshnessAndSources';
+import { BottomTabs, type AppTab } from './components/BottomTabs';
+import { EnvironmentDepthCard } from './components/EnvironmentDepthCard';
+import { FamilyPanel, type FamilyLink } from './components/FamilyPanel';
 import { HeaderBar } from './components/HeaderBar';
+import { HistoricalReplayPanel } from './components/HistoricalReplayPanel';
 import { HourlyOutlook } from './components/HourlyOutlook';
 import { LocationPanel } from './components/LocationPanel';
 import { PreferencesPanel } from './components/PreferencesPanel';
-import { WalkingZone } from './components/WalkingZone';
-import { FamilyPanel } from './components/FamilyPanel';
-import { HistoricalReplayPanel } from './components/HistoricalReplayPanel';
-import type { FamilyLink } from './components/FamilyPanel';
 import { DashboardSkeleton, ErrorBanner } from './components/StatusFeedback';
+import { TechnicalDetailsDrawer } from './components/TechnicalDetailsDrawer';
 import { WalkingWindowCard } from './components/WalkingWindowCard';
+import { WalkingZone } from './components/WalkingZone';
 import { CITY_PRESETS, type CityPreset } from './data/presets';
 import { TRANSLATIONS, type Translations } from './i18n/translations';
 import { isSourceFresh, roundCoarseCoordinate } from './utils/format';
@@ -100,7 +101,10 @@ export interface AppProps {
 
 export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {}) {
   const client = useMemo(() => injectedClient ?? createApiClient(), [injectedClient]);
-  const familyClient = useMemo(() => createApiClient({ baseUrl: client.baseUrl, role: 'family' }), [client.baseUrl]);
+  const familyClient = useMemo(
+    () => createApiClient({ baseUrl: client.baseUrl, role: 'family' }),
+    [client.baseUrl],
+  );
   const [familyLinks, setFamilyLinks] = useState<FamilyLink[]>([]);
   const loadBaselineFn = useMemo(
     () =>
@@ -109,6 +113,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
     [fetchBaseline],
   );
 
+  const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [language, setLanguage] = useState<Language>(() => loadStoredLanguage() ?? 'hi');
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [selectedLocation, setSelectedLocation] = useState<SavedLocationDisplay | null>(() =>
@@ -216,7 +221,6 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
     [client, fetchVoice, refreshBaseline],
   );
 
-  // Initial bootstrap: read server preferences and restore previous location if present
   useEffect(() => {
     let active = true;
 
@@ -250,7 +254,6 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
           }
           await loadEnvironment();
         } else if (storedLocation) {
-          // Local dev store resets on restart; seamlessly re-sync previously selected location
           const updated = await client.updatePreferences(
             {
               language: initialLang,
@@ -392,8 +395,24 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
     ? isSourceFresh(environment.snapshot.airFetchedAt, nowMs, environment.snapshot.mode)
     : false;
 
+  const weatherStale = Boolean(
+    environment &&
+      environment.snapshot.weatherFetchedAt !== null &&
+      !isSourceFresh(environment.snapshot.weatherFetchedAt, nowMs, environment.snapshot.mode),
+  );
+  const airStale = Boolean(
+    environment &&
+      environment.snapshot.airFetchedAt !== null &&
+      !isSourceFresh(environment.snapshot.airFetchedAt, nowMs, environment.snapshot.mode),
+  );
+  const partialSource = Boolean(
+    environment &&
+      (environment.snapshot.weatherFetchedAt === null) !==
+        (environment.snapshot.airFetchedAt === null),
+  );
+
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
+    <div className="min-h-dvh bg-canvas pb-24 text-ink">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-brand focus:px-4 focus:py-3 focus:text-base focus:font-bold focus:text-white"
@@ -404,114 +423,159 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
       <HeaderBar language={language} t={t} onLanguageChange={handleLanguageChange} />
 
       <main id="main-content" className="mx-auto max-w-[540px] space-y-4 px-4 py-4">
-        <LocationPanel
-          language={language}
-          t={t}
-          selectedLocation={selectedLocation}
-          cellKey={environment?.snapshot.cellKey}
-          pickerOpen={pickerOpen}
-          isLoadingEnvironment={loadingEnv || bootstrapping}
-          onTogglePicker={() => setPickerOpen(open => !open)}
-          onSelectPreset={handleSelectPreset}
-          onSelectCoordinates={handleSelectCoordinates}
-          onRefresh={handleRefresh}
-        />
-
-        {envError ? (
-          <ErrorBanner message={envError} t={t} onRetry={handleRefresh} />
-        ) : null}
-
-        {(bootstrapping || (loadingEnv && !environment)) && selectedLocation && !envError ? (
-          <DashboardSkeleton message={t.loadingEnvironment} />
-        ) : null}
-
-        {environment ? (
+        {activeTab === 'today' ? (
           <>
-            <AdvisoryCard
-              advisory={environment.advisory}
+            <LocationPanel
               language={language}
               t={t}
-              voice={voice}
-              voiceLoading={voiceLoading}
-              voiceFetchError={voiceFetchError}
-              onRefreshVoice={() => fetchVoice(environment.voiceTemplateId, language)}
+              selectedLocation={selectedLocation}
+              pickerOpen={pickerOpen}
+              isLoadingEnvironment={loadingEnv || bootstrapping}
+              onTogglePicker={() => setPickerOpen(open => !open)}
+              onSelectPreset={handleSelectPreset}
+              onSelectCoordinates={handleSelectCoordinates}
+              onRefresh={handleRefresh}
             />
 
-            <WalkingWindowCard
-              windowResult={environment.window}
-              advisoryStatus={environment.advisory.status}
-              comparison={environment.relativeForecast === undefined
-                ? compareUpcomingHour(environment.snapshot, environment.current, nowMs, preferences.comfort)
-                : environment.relativeForecast}
-              now={nowMs}
-              weatherFresh={weatherFresh}
-              airFresh={airFresh}
-              timeZone={preferences.timeZone}
-              durationMinutes={preferences.durationMinutes}
-              language={language}
-              t={t}
-              onOpenPreferences={handleOpenPreferencesFromWindow}
-            />
+            {envError ? (
+              <ErrorBanner message={envError} t={t} onRetry={handleRefresh} />
+            ) : null}
 
-            <HourlyOutlook
-              hours={environment.snapshot.hours}
-              validAt={environment.advisory.validAt}
-              windowResult={environment.window}
-              comfort={preferences.comfort}
-              weatherFresh={weatherFresh}
-              airFresh={airFresh}
-              timeZone={preferences.timeZone}
-              language={language}
-              t={t}
-            />
+            {(bootstrapping || (loadingEnv && !environment)) && selectedLocation && !envError ? (
+              <DashboardSkeleton message={t.loadingEnvironment} />
+            ) : null}
 
-            <EnvironmentMetrics
-              current={environment.current}
-              advisory={environment.advisory}
-              baseline={baseline}
-              comfort={preferences.comfort}
-              weatherFresh={weatherFresh}
-              airFresh={airFresh}
-              language={language}
-              t={t}
-            />
+            {environment ? (
+              <>
+                {weatherStale || airStale ? (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-xl border border-caution-border bg-caution-bg px-4 py-3 text-base font-medium text-caution-ink"
+                  >
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>{t.staleWarningBanner}</span>
+                  </div>
+                ) : null}
 
-            <FreshnessAndSources
-              snapshot={environment.snapshot}
-              advisory={environment.advisory}
-              timeZone={preferences.timeZone}
-              language={language}
-              t={t}
-              nowMs={nowMs}
-            />
+                {partialSource ? (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-xl border border-uncertain-border bg-uncertain-bg px-4 py-3 text-base font-medium text-uncertain-ink"
+                  >
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>{t.partialSourceBanner}</span>
+                  </div>
+                ) : null}
+
+                <AdvisoryCard
+                  advisory={environment.advisory}
+                  language={language}
+                  t={t}
+                  voice={voice}
+                  voiceLoading={voiceLoading}
+                  voiceFetchError={voiceFetchError}
+                  onRefreshVoice={() => fetchVoice(environment.voiceTemplateId, language)}
+                />
+
+                <EnvironmentDepthCard
+                  current={environment.current}
+                  baseline={baseline}
+                  comfort={preferences.comfort}
+                  weatherFresh={weatherFresh}
+                  airFresh={airFresh}
+                  language={language}
+                  t={t}
+                />
+
+                <WalkingWindowCard
+                  windowResult={environment.window}
+                  advisoryStatus={environment.advisory.status}
+                  comparison={
+                    environment.relativeForecast === undefined
+                      ? compareUpcomingHour(
+                          environment.snapshot,
+                          environment.current,
+                          nowMs,
+                          preferences.comfort,
+                        )
+                      : environment.relativeForecast
+                  }
+                  now={nowMs}
+                  weatherFresh={weatherFresh}
+                  airFresh={airFresh}
+                  timeZone={preferences.timeZone}
+                  durationMinutes={preferences.durationMinutes}
+                  language={language}
+                  t={t}
+                  onOpenPreferences={handleOpenPreferencesFromWindow}
+                />
+
+                <HourlyOutlook
+                  hours={environment.snapshot.hours}
+                  validAt={environment.advisory.validAt}
+                  windowResult={environment.window}
+                  comfort={preferences.comfort}
+                  weatherFresh={weatherFresh}
+                  airFresh={airFresh}
+                  timeZone={preferences.timeZone}
+                  language={language}
+                  t={t}
+                />
+
+                <TechnicalDetailsDrawer
+                  snapshot={environment.snapshot}
+                  current={environment.current}
+                  advisory={environment.advisory}
+                  baseline={baseline}
+                  timeZone={preferences.timeZone}
+                  language={language}
+                  t={t}
+                  nowMs={nowMs}
+                />
+              </>
+            ) : null}
+
+            {selectedLocation ? (
+              <PreferencesPanel
+                preferences={preferences}
+                t={t}
+                open={prefsOpen}
+                saving={savingPrefs}
+                savedMessage={prefsSavedMessage}
+                saveError={prefsSaveError}
+                onToggleOpen={() => {
+                  setPrefsOpen(open => !open);
+                  setPrefsSavedMessage(null);
+                  setPrefsSaveError(null);
+                }}
+                onSave={handleSavePreferences}
+              />
+            ) : null}
           </>
         ) : null}
 
-        <WalkingZone language={language} client={client} familyLinks={familyLinks} />
-        <FamilyPanel language={language} adult={client} family={familyClient} onAdultLinks={setFamilyLinks} />
-        <HistoricalReplayPanel client={client} language={language} />
+        {activeTab === 'walk' ? (
+          <>
+            <WalkingZone language={language} client={client} familyLinks={familyLinks} />
+            <HistoricalReplayPanel client={client} language={language} />
+          </>
+        ) : null}
 
-        {selectedLocation ? (
-          <PreferencesPanel
-            preferences={preferences}
-            t={t}
-            open={prefsOpen}
-            saving={savingPrefs}
-            savedMessage={prefsSavedMessage}
-            saveError={prefsSaveError}
-            onToggleOpen={() => {
-              setPrefsOpen(open => !open);
-              setPrefsSavedMessage(null);
-              setPrefsSaveError(null);
-            }}
-            onSave={handleSavePreferences}
+        {activeTab === 'family' ? (
+          <FamilyPanel
+            language={language}
+            adult={client}
+            family={familyClient}
+            onAdultLinks={setFamilyLinks}
           />
         ) : null}
       </main>
 
-      <footer className="mx-auto max-w-[540px] px-4 pb-6 pt-2 text-center text-sm text-ink-muted">
+      <footer className="mx-auto max-w-[540px] px-4 pb-6 pt-1 text-center text-sm text-ink-muted">
         <p>{t.footerScopeNote}</p>
       </footer>
+
+      <BottomTabs activeTab={activeTab} t={t} onSelectTab={setActiveTab} />
     </div>
   );
 }
