@@ -297,7 +297,7 @@ export function AdvisoryCard({
       }
     }
 
-    if (playbackState === 'paused' && audio && audioUrl && !isAudioUrlExpired(voice)) {
+    if (playbackState === 'paused' && audio && (clonedUrlRef.current || (audioUrl && !isAudioUrlExpired(voice)))) {
       try {
         await audio.play();
         setPlaybackState('playing');

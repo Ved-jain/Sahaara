@@ -13,6 +13,10 @@ Parameters:
   RefreshCells:
     Type: String
     Default: '28.6,77.2'
+  ElevenLabsApiKey:
+    Type: String
+    Default: ''
+    NoEcho: true
 Resources:
   Api:
     Type: AWS::Serverless::HttpApi
@@ -77,6 +81,7 @@ Resources:
           TABLE_NAME: !Ref StateTable
           AUDIO_BUCKET: !Ref AudioBucket
           HINDI_VOICE: !Ref HindiVoice
+          ELEVENLABS_API_KEY: !Ref ElevenLabsApiKey
       LoggingConfig:
         LogGroup: !Ref ApiLogs
       Policies:
@@ -109,6 +114,15 @@ Resources:
         Voice:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Path: '/v1/voice/{templateId}', Method: GET }
+        ApnapanStatus:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/apnapan/status, Method: GET }
+        ApnapanClone:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/apnapan/clone, Method: POST }
+        ApnapanSpeak:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/apnapan/speak, Method: POST }
   RefreshFunction:
     Type: AWS::Serverless::Function
     Properties:
