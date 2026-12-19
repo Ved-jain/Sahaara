@@ -3,17 +3,31 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Droplets,
   HelpCircle,
   Pause,
   Play,
   RotateCcw,
+  Shirt,
+  ShieldCheck,
   Volume2,
+  Wind,
 } from 'lucide-react';
-import type { AdvisoryResult, AdvisoryStatus, Language, VoiceResponse } from '../api/types';
+import type {
+  AdvisoryResult,
+  AdvisoryStatus,
+  HourlyReading,
+  Language,
+  VoiceResponse,
+} from '../api/types';
 import { describeReason, type Translations } from '../i18n/translations';
+import { deriveClothingCues, type ClothingCue } from '../utils/weatherInsights';
+import { MorningParkScene } from './MorningSceneIllustration';
 
 interface AdvisoryCardProps {
   advisory: AdvisoryResult;
+  current?: HourlyReading | null;
+  airFresh?: boolean;
   language: Language;
   t: Translations;
   voice: VoiceResponse | null;
@@ -64,8 +78,28 @@ function formatClockSeconds(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+function getCueMeta(
+  cue: ClothingCue,
+  t: Translations,
+): { label: string; Icon: typeof Shirt } {
+  switch (cue) {
+    case 'cap_scarf':
+      return { label: t.wearCapScarf, Icon: Wind };
+    case 'sweater':
+      return { label: t.wearSweater, Icon: Shirt };
+    case 'comfortable':
+      return { label: t.wearComfortable, Icon: Shirt };
+    case 'hydrate':
+      return { label: t.wearWarmHydrate, Icon: Droplets };
+    case 'mask':
+      return { label: t.wearMaskNote, Icon: ShieldCheck };
+  }
+}
+
 export function AdvisoryCard({
   advisory,
+  current = null,
+  airFresh = true,
   language,
   t,
   voice,
@@ -78,7 +112,9 @@ export function AdvisoryCard({
   const StatusIcon = style.Icon;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speechRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [playbackState, setPlaybackState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
+  const [usingDeviceSpeech, setUsingDeviceSpeech] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [refreshingExpiredAudio, setRefreshingExpiredAudio] = useState(false);
   const [progress, setProgress] = useState<{ current: number; duration: number }>({
@@ -87,9 +123,15 @@ export function AdvisoryCard({
   });
 
   const audioUrl = voice?.status === 'available' ? voice.audioUrl : null;
+  const canUseDeviceSpeech =
+    !audioUrl &&
+    Boolean(voice?.text) &&
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined';
 
-  // Surface top non-trivial reasons right inside the primary card so users immediately know why
   const heroReasons = advisory.reasons.filter(r => r.code !== 'FORECAST_WEATHER_CODE').slice(0, 3);
+  const cues = deriveClothingCues(current, airFresh);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -99,10 +141,15 @@ export function AdvisoryCard({
         audio.removeAttribute('src');
       }
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    speechRef.current = null;
+    setUsingDeviceSpeech(false);
     setPlaybackState('idle');
     setPlaybackError(null);
     setProgress({ current: 0, duration: 0 });
-  }, [audioUrl, language, advisory.status]);
+  }, [audioUrl, voice?.text, language, advisory.status]);
 
   function isAudioUrlExpired(currentVoice: VoiceResponse | null): boolean {
     if (!currentVoice?.expiresAt) return false;
@@ -116,6 +163,7 @@ export function AdvisoryCard({
       setPlaybackError(t.voicePlaybackFailed);
       return;
     }
+    setUsingDeviceSpeech(false);
     setPlaybackError(null);
     if (audio.src !== urlToPlay) {
       audio.src = urlToPlay;
@@ -129,7 +177,58 @@ export function AdvisoryCard({
     }
   }
 
+  function startDeviceSpeech(textToSpeak: string) {
+    const speech = window.speechSynthesis;
+    try {
+      speech.cancel();
+      const targetPrefix = language === 'hi' ? 'hi' : 'en';
+      const preferredVoice = speech
+        .getVoices()
+        .find(v => v.lang.toLowerCase().startsWith(targetPrefix));
+      const line = new SpeechSynthesisUtterance(textToSpeak);
+      speechRef.current = line;
+      if (preferredVoice) {
+        line.voice = preferredVoice;
+        line.lang = preferredVoice.lang;
+      } else {
+        line.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
+      }
+      line.rate = 0.92;
+      line.onend = () => {
+        if (speechRef.current === line) {
+          speechRef.current = null;
+          setPlaybackState('ended');
+        }
+      };
+      line.onerror = () => {
+        if (speechRef.current === line) {
+          speechRef.current = null;
+          setPlaybackState('idle');
+          setPlaybackError(t.voicePlaybackFailed);
+        }
+      };
+      setPlaybackError(null);
+      setUsingDeviceSpeech(true);
+      setPlaybackState('playing');
+      speech.speak(line);
+    } catch {
+      setPlaybackState('idle');
+      setPlaybackError(t.voicePlaybackFailed);
+    }
+  }
+
   async function handlePlayToggle() {
+    if (!audioUrl && canUseDeviceSpeech && voice?.text) {
+      if (playbackState === 'playing') {
+        window.speechSynthesis.cancel();
+        speechRef.current = null;
+        setPlaybackState('idle');
+        return;
+      }
+      startDeviceSpeech(voice.text);
+      return;
+    }
+
     const audio = audioRef.current;
     if (playbackState === 'playing' && audio) {
       audio.pause();
@@ -173,6 +272,8 @@ export function AdvisoryCard({
     setRefreshingExpiredAudio(false);
     if (refreshed?.status === 'available' && refreshed.audioUrl) {
       await startPlayback(refreshed.audioUrl);
+    } else if (refreshed?.text && canUseDeviceSpeech) {
+      startDeviceSpeech(refreshed.text);
     } else {
       setPlaybackError(t.voiceUnavailableNote);
     }
@@ -198,7 +299,15 @@ export function AdvisoryCard({
       aria-live="polite"
       className={`rounded-2xl border-2 p-5 ${style.container}`}
     >
-      <div className="flex items-start gap-3.5">
+      {/* Dynamic morning park art translating visibility, haze, and time of day visually */}
+      <MorningParkScene
+        status={advisory.status}
+        visibilityM={current?.visibilityM}
+        usAqi={current?.usAqi}
+        daylight={current?.daylight}
+      />
+
+      <div className="mt-4 flex items-start gap-3.5">
         <div
           className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-current/15 ${style.iconBg}`}
           aria-hidden="true"
@@ -212,25 +321,42 @@ export function AdvisoryCard({
           >
             {copy.badge}
           </span>
-          <h2 className="text-balance text-[30px] font-bold leading-tight text-current">
+          <h2 className="text-balance text-[28px] font-bold leading-snug text-current sm:text-[30px]">
             {copy.headline}
           </h2>
           <p className="text-lg leading-relaxed text-current/95">{copy.summary}</p>
         </div>
       </div>
 
+      {cues.length > 0 ? (
+        <div className="mt-3.5 flex flex-wrap gap-2">
+          {cues.map(cue => {
+            const { label, Icon } = getCueMeta(cue, t);
+            return (
+              <span
+                key={cue}
+                className="inline-flex items-center gap-1.5 rounded-full border border-current/15 bg-white/85 px-3 py-1.5 text-sm font-semibold text-ink"
+              >
+                <Icon className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                <span>{label}</span>
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+
       {heroReasons.length > 0 ? (
-        <ul className="mt-4 space-y-1.5 rounded-xl border border-current/15 bg-white/75 px-3.5 py-3 text-base font-medium text-ink">
+        <ul className="mt-3.5 space-y-1.5 rounded-xl border border-current/15 bg-white/80 px-4 py-3 text-base font-medium text-ink">
           {heroReasons.map((reason, idx) => (
-            <li key={`${reason.code}-${idx}`} className="flex items-start gap-2">
-              <span aria-hidden="true" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-current" />
+            <li key={`${reason.code}-${idx}`} className="flex items-start gap-2.5">
+              <span aria-hidden="true" className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-current" />
               <span>{describeReason(reason, language)}</span>
             </li>
           ))}
         </ul>
       ) : null}
 
-      {/* Spoken guidance card: always renders text and shows tap-to-play button when audioUrl is present */}
+      {/* Spoken guidance card: plays Polly audioUrl or live browser speech synthesis */}
       <div className="mt-4 rounded-xl border border-current/15 bg-surface p-4 text-ink">
         <div className="flex items-center gap-2 text-base font-bold text-ink">
           <Volume2 className="h-5 w-5 text-brand" aria-hidden="true" />
@@ -282,7 +408,7 @@ export function AdvisoryCard({
           }}
         />
 
-        {audioUrl ? (
+        {audioUrl || canUseDeviceSpeech ? (
           <div className="mt-3.5 space-y-2.5">
             <button
               type="button"
@@ -301,6 +427,10 @@ export function AdvisoryCard({
               <span>{buttonLabel}</span>
             </button>
 
+            {usingDeviceSpeech && playbackState === 'playing' ? (
+              <p className="text-sm font-medium text-ink-muted">{t.voiceDeviceNote}</p>
+            ) : null}
+
             {progress.duration > 0 && (playbackState === 'playing' || playbackState === 'paused') ? (
               <div className="space-y-1">
                 <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
@@ -309,7 +439,7 @@ export function AdvisoryCard({
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
-                <p className="tabular-nums text-right text-xs font-semibold text-ink-muted">
+                <p className="tabular-nums text-right text-sm font-semibold text-ink-muted">
                   {formatClockSeconds(progress.current)} / {formatClockSeconds(progress.duration)}
                 </p>
               </div>
@@ -338,7 +468,7 @@ export function AdvisoryCard({
         ) : null}
       </div>
 
-      <p className="mt-3.5 text-sm font-medium leading-snug text-current/85">
+      <p className="mt-3.5 text-sm font-medium leading-relaxed text-current/85">
         {t.advisoryDisclaimer}
       </p>
     </section>

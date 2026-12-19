@@ -114,8 +114,8 @@ export function LocationPanel({
               <MapPin className="h-5 w-5" strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-ink-muted">{t.locationSectionLabel}</p>
-              <p className="break-words text-lg font-bold leading-tight text-ink">{displayName}</p>
+              <p className="text-sm font-semibold text-ink-muted">{t.locationSectionLabel}</p>
+              <p className="break-words text-lg font-bold leading-snug text-ink">{displayName}</p>
             </div>
           </div>
 
@@ -138,7 +138,7 @@ export function LocationPanel({
               type="button"
               aria-expanded={pickerOpen}
               onClick={onTogglePicker}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#D5E6F5]"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#CFE6DD]"
             >
               {pickerOpen ? (
                 <>

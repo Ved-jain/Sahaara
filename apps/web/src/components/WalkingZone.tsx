@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, LocateFixed, MapPinCheck, Play, Square, Volume2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  LocateFixed,
+  MapPinCheck,
+  Play,
+  Square,
+  Volume2,
+} from 'lucide-react';
 import { startWalk, updateWalk, validZone } from '../../../../packages/core/src/geofence';
 import type { WalkZone } from '../../../../packages/core/src/geofence';
 import type { Language } from '../api/types';
@@ -9,6 +18,7 @@ import { departureText, walkCopy } from './walkCopy';
 import { useSharedWalk } from '../hooks/useSharedWalk';
 import type { SahaaraApiClient } from '../api/client';
 import type { FamilyLink } from './FamilyPanel';
+import { loadWeeklyWalkCount, recordCompletedWalk } from '../utils/weatherInsights';
 
 const zoneKey = 'sahaara.walkZone';
 const demoZone: WalkZone = { lat: 28.6, lon: 77.2, radiusM: 150 };
@@ -93,6 +103,9 @@ export function WalkingZone({
         setHereNow: 'अभी की जगह को अपना पार्क बनाएं',
         toolsToggleShow: 'अभ्यास सैर और हाथ से निर्देशांक भरें',
         toolsToggleHide: 'अभ्यास व निर्देशांक छुपाएं',
+        weeklyBadge: (count: number) => `इस सप्ताह सैर: ${count}`,
+        safeReturnBanner: (count: number) =>
+          `सैर पूरी हुई — सुरक्षित घर वापसी दर्ज की गई (इस सप्ताह ${count} बार)।`,
       }
     : {
         readyTitle: (r: number) => `Your walking park is ready (${r} m circle)`,
@@ -103,9 +116,14 @@ export function WalkingZone({
         setHereNow: 'Save where I am as my park',
         toolsToggleShow: 'Manual coordinates & practice walk',
         toolsToggleHide: 'Hide manual & practice tools',
+        weeklyBadge: (count: number) => `Walks this week: ${count}`,
+        safeReturnBanner: (count: number) =>
+          `Walk finished — safe return logged (${count} walk${count === 1 ? '' : 's'} this week).`,
       };
 
   const [zone, setZone] = useState(loadZone);
+  const [weeklyWalks, setWeeklyWalks] = useState(() => loadWeeklyWalkCount());
+  const [returnedSafely, setReturnedSafely] = useState(false);
   const [lat, setLat] = useState(zone ? String(zone.lat) : '');
   const [lon, setLon] = useState(zone ? String(zone.lon) : '');
   const [radius, setRadius] = useState(String(zone?.radiusM ?? 150));
@@ -138,7 +156,11 @@ export function WalkingZone({
     },
     [send, update],
   );
-  const finish = useCallback(() => updateLive({ type: 'stop', now: Date.now() }), [updateLive]);
+  const finish = useCallback(() => {
+    updateLive({ type: 'stop', now: Date.now() });
+    setWeeklyWalks(recordCompletedWalk());
+    setReturnedSafely(true);
+  }, [updateLive]);
   const { issue, awake } = useForegroundWalk(
     running && walk?.mode === 'real' ? walk.zone : null,
     finish,
@@ -276,6 +298,7 @@ export function WalkingZone({
     window.speechSynthesis?.getVoices();
     setFormNotice(null);
     setAudioError(false);
+    setReturnedSafely(false);
     setElapsedMs(0);
     setDemoIndex(0);
     setWalk({ zone: activeZone, mode, state: startWalk(Date.now()) });
@@ -330,15 +353,32 @@ export function WalkingZone({
         >
           <MapPinCheck className="h-6 w-6" strokeWidth={2.2} />
         </div>
-        <div className="min-w-0">
-          <h2 id="walking-zone" className="text-xl font-bold text-ink">
-            {t.heading}
-          </h2>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="walking-zone" className="text-xl font-bold text-ink">
+              {t.heading}
+            </h2>
+            {weeklyWalks > 0 ? (
+              <span className="rounded-full border border-favourable-border bg-favourable-bg px-3 py-0.5 text-sm font-bold text-favourable-ink">
+                {elderCopy.weeklyBadge(weeklyWalks)}
+              </span>
+            ) : null}
+          </div>
           <p className="mt-0.5 text-base font-semibold text-ink-muted">
             {zone ? elderCopy.readyTitle(zone.radiusM) : elderCopy.notReadyTitle}
           </p>
         </div>
       </div>
+
+      {returnedSafely && !running ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-favourable-border bg-favourable-bg px-4 py-3 text-base font-semibold text-favourable-ink"
+        >
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>{elderCopy.safeReturnBanner(weeklyWalks)}</span>
+        </div>
+      ) : null}
 
       {!running ? (
         <div className="space-y-4">
@@ -443,7 +483,7 @@ export function WalkingZone({
                 : 'border-border bg-surface-subtle text-ink'
           }`}
         >
-          <p className="text-sm font-bold uppercase tracking-wide opacity-80">
+          <p className="text-sm font-bold opacity-85">
             {walk.mode === 'simulation' ? t.demo : t.live}
           </p>
           {walk.mode === 'simulation' ? <p className="text-sm">{t.demoHint}</p> : null}

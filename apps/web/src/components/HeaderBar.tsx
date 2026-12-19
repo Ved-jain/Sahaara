@@ -21,7 +21,7 @@ export function HeaderBar({ language, t, onLanguageChange, disabled = false }: H
             <Sun className="h-6 w-6" strokeWidth={2.2} />
           </div>
           <div className="min-w-0">
-            <h1 className="text-xl font-bold leading-tight text-ink">{t.appName}</h1>
+            <h1 className="text-xl font-bold leading-snug text-ink">{t.appName}</h1>
             <p className="text-sm font-medium leading-snug text-ink-muted">{t.appSubtitle}</p>
           </div>
         </div>

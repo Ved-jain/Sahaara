@@ -19,17 +19,21 @@ import type {
 } from './api/types';
 import { AdvisoryCard } from './components/AdvisoryCard';
 import { BottomTabs, type AppTab } from './components/BottomTabs';
+import { DemoPreviewBar } from './components/DemoPreviewBar';
 import { EnvironmentDepthCard } from './components/EnvironmentDepthCard';
 import { FamilyPanel, type FamilyLink } from './components/FamilyPanel';
+import { GroundTruthCheck } from './components/GroundTruthCheck';
 import { HeaderBar } from './components/HeaderBar';
 import { HistoricalReplayPanel } from './components/HistoricalReplayPanel';
 import { HourlyOutlook } from './components/HourlyOutlook';
+import { IndoorAlternativeCard } from './components/IndoorAlternativeCard';
 import { LocationPanel } from './components/LocationPanel';
 import { PreferencesPanel } from './components/PreferencesPanel';
 import { DashboardSkeleton, ErrorBanner } from './components/StatusFeedback';
 import { TechnicalDetailsDrawer } from './components/TechnicalDetailsDrawer';
 import { WalkingWindowCard } from './components/WalkingWindowCard';
 import { WalkingZone } from './components/WalkingZone';
+import { buildDemoScenario, type DemoScenarioId } from './data/demoScenarios';
 import { CITY_PRESETS, type CityPreset } from './data/presets';
 import { TRANSLATIONS, type Translations } from './i18n/translations';
 import { isSourceFresh, roundCoarseCoordinate } from './utils/format';
@@ -135,6 +139,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsSavedMessage, setPrefsSavedMessage] = useState<string | null>(null);
   const [prefsSaveError, setPrefsSaveError] = useState<string | null>(null);
+  const [demoScenario, setDemoScenario] = useState<DemoScenarioId>('live');
 
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -288,6 +293,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   }, [client, loadEnvironment]);
 
   async function applyLocation(display: SavedLocationDisplay, nextTimeZone?: string) {
+    setDemoScenario('live');
     setSelectedLocation(display);
     saveLocationDisplay(display);
     setPickerOpen(false);
@@ -377,6 +383,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   }
 
   function handleRefresh() {
+    setDemoScenario('live');
     if (!selectedLocation) return;
     void loadEnvironment();
   }
@@ -388,27 +395,36 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
     }, 50);
   }
 
-  const weatherFresh = environment
-    ? isSourceFresh(environment.snapshot.weatherFetchedAt, nowMs, environment.snapshot.mode)
+  const demoBundle = useMemo(
+    () => (demoScenario === 'live' ? null : buildDemoScenario(demoScenario, language, nowMs)),
+    [demoScenario, language, nowMs],
+  );
+  const displayedEnv = demoBundle ? demoBundle.environment : environment;
+  const displayedVoice = demoBundle ? demoBundle.voice : voice;
+  const displayedBaseline = demoBundle ? demoBundle.baseline : baseline;
+  const displayedNowMs = demoBundle ? demoBundle.demoNowMs : nowMs;
+
+  const weatherFresh = displayedEnv
+    ? isSourceFresh(displayedEnv.snapshot.weatherFetchedAt, displayedNowMs, displayedEnv.snapshot.mode)
     : false;
-  const airFresh = environment
-    ? isSourceFresh(environment.snapshot.airFetchedAt, nowMs, environment.snapshot.mode)
+  const airFresh = displayedEnv
+    ? isSourceFresh(displayedEnv.snapshot.airFetchedAt, displayedNowMs, displayedEnv.snapshot.mode)
     : false;
 
   const weatherStale = Boolean(
-    environment &&
-      environment.snapshot.weatherFetchedAt !== null &&
-      !isSourceFresh(environment.snapshot.weatherFetchedAt, nowMs, environment.snapshot.mode),
+    displayedEnv &&
+      displayedEnv.snapshot.weatherFetchedAt !== null &&
+      !isSourceFresh(displayedEnv.snapshot.weatherFetchedAt, displayedNowMs, displayedEnv.snapshot.mode),
   );
   const airStale = Boolean(
-    environment &&
-      environment.snapshot.airFetchedAt !== null &&
-      !isSourceFresh(environment.snapshot.airFetchedAt, nowMs, environment.snapshot.mode),
+    displayedEnv &&
+      displayedEnv.snapshot.airFetchedAt !== null &&
+      !isSourceFresh(displayedEnv.snapshot.airFetchedAt, displayedNowMs, displayedEnv.snapshot.mode),
   );
   const partialSource = Boolean(
-    environment &&
-      (environment.snapshot.weatherFetchedAt === null) !==
-        (environment.snapshot.airFetchedAt === null),
+    displayedEnv &&
+      (displayedEnv.snapshot.weatherFetchedAt === null) !==
+        (displayedEnv.snapshot.airFetchedAt === null),
   );
 
   return (
@@ -437,16 +453,28 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
               onRefresh={handleRefresh}
             />
 
-            {envError ? (
+            {envError && demoScenario === 'live' ? (
               <ErrorBanner message={envError} t={t} onRetry={handleRefresh} />
             ) : null}
 
-            {(bootstrapping || (loadingEnv && !environment)) && selectedLocation && !envError ? (
+            {(bootstrapping || (loadingEnv && !environment)) &&
+            selectedLocation &&
+            !envError &&
+            demoScenario === 'live' ? (
               <DashboardSkeleton message={t.loadingEnvironment} />
             ) : null}
 
-            {environment ? (
+            {displayedEnv ? (
               <>
+                <DemoPreviewBar
+                  scenario={demoScenario}
+                  t={t}
+                  onChange={next => {
+                    setDemoScenario(next);
+                    setNowMs(Date.now());
+                  }}
+                />
+
                 {weatherStale || airStale ? (
                   <div
                     role="status"
@@ -468,18 +496,20 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                 ) : null}
 
                 <AdvisoryCard
-                  advisory={environment.advisory}
+                  advisory={displayedEnv.advisory}
+                  current={displayedEnv.current}
+                  airFresh={airFresh}
                   language={language}
                   t={t}
-                  voice={voice}
-                  voiceLoading={voiceLoading}
-                  voiceFetchError={voiceFetchError}
-                  onRefreshVoice={() => fetchVoice(environment.voiceTemplateId, language)}
+                  voice={displayedVoice}
+                  voiceLoading={demoScenario === 'live' ? voiceLoading : false}
+                  voiceFetchError={demoScenario === 'live' ? voiceFetchError : null}
+                  onRefreshVoice={() => fetchVoice(displayedEnv.voiceTemplateId, language)}
                 />
 
                 <EnvironmentDepthCard
-                  current={environment.current}
-                  baseline={baseline}
+                  current={displayedEnv.current}
+                  baseline={displayedBaseline}
                   comfort={preferences.comfort}
                   weatherFresh={weatherFresh}
                   airFresh={airFresh}
@@ -488,19 +518,19 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                 />
 
                 <WalkingWindowCard
-                  windowResult={environment.window}
-                  advisoryStatus={environment.advisory.status}
+                  windowResult={displayedEnv.window}
+                  advisoryStatus={displayedEnv.advisory.status}
                   comparison={
-                    environment.relativeForecast === undefined
+                    displayedEnv.relativeForecast === undefined
                       ? compareUpcomingHour(
-                          environment.snapshot,
-                          environment.current,
-                          nowMs,
+                          displayedEnv.snapshot,
+                          displayedEnv.current,
+                          displayedNowMs,
                           preferences.comfort,
                         )
-                      : environment.relativeForecast
+                      : displayedEnv.relativeForecast
                   }
-                  now={nowMs}
+                  now={displayedNowMs}
                   weatherFresh={weatherFresh}
                   airFresh={airFresh}
                   timeZone={preferences.timeZone}
@@ -510,10 +540,14 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                   onOpenPreferences={handleOpenPreferencesFromWindow}
                 />
 
+                {displayedEnv.window.status === 'NO_FAVOURABLE_WINDOW' ? (
+                  <IndoorAlternativeCard t={t} />
+                ) : null}
+
                 <HourlyOutlook
-                  hours={environment.snapshot.hours}
-                  validAt={environment.advisory.validAt}
-                  windowResult={environment.window}
+                  hours={displayedEnv.snapshot.hours}
+                  validAt={displayedEnv.advisory.validAt}
+                  windowResult={displayedEnv.window}
                   comfort={preferences.comfort}
                   weatherFresh={weatherFresh}
                   airFresh={airFresh}
@@ -522,18 +556,29 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                   t={t}
                 />
 
+                <GroundTruthCheck timeZone={preferences.timeZone} language={language} t={t} />
+
                 <TechnicalDetailsDrawer
-                  snapshot={environment.snapshot}
-                  current={environment.current}
-                  advisory={environment.advisory}
-                  baseline={baseline}
+                  snapshot={displayedEnv.snapshot}
+                  current={displayedEnv.current}
+                  advisory={displayedEnv.advisory}
+                  baseline={displayedBaseline}
                   timeZone={preferences.timeZone}
                   language={language}
                   t={t}
-                  nowMs={nowMs}
+                  nowMs={displayedNowMs}
                 />
               </>
-            ) : null}
+            ) : (
+              <DemoPreviewBar
+                scenario={demoScenario}
+                t={t}
+                onChange={next => {
+                  setDemoScenario(next);
+                  setNowMs(Date.now());
+                }}
+              />
+            )}
 
             {selectedLocation ? (
               <PreferencesPanel

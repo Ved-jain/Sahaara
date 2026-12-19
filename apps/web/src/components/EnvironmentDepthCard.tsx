@@ -3,6 +3,8 @@ import { compareAqiToBaseline, type AirBaseline } from '../api/baseline';
 import type { ComfortRange, HourlyReading, Language } from '../api/types';
 import type { Translations } from '../i18n/translations';
 import { formatNumber, formatVisibility, hasNumericValue } from '../utils/format';
+import { assessDewPointFogRisk } from '../utils/weatherInsights';
+import { SightlineDiagram } from './MorningSceneIllustration';
 
 interface EnvironmentDepthCardProps {
   current: HourlyReading | null;
@@ -138,7 +140,7 @@ function ThreeStepMeter({
         return (
           <div
             key={label}
-            className={`flex min-h-11 items-center justify-center rounded-lg border px-2 py-1.5 text-center text-xs font-semibold leading-tight ${
+            className={`flex min-h-12 items-center justify-center rounded-lg border px-2 py-1.5 text-center text-sm font-semibold leading-snug ${
               isActive
                 ? `${tones[idx]} border-current font-bold`
                 : 'border-border bg-surface text-ink-muted opacity-65'
@@ -193,21 +195,23 @@ export function EnvironmentDepthCard({
       ? `${formatNumber(Math.round(current.humidityPct))} %`
       : t.unavailableValue;
 
+  const dewRisk = weatherFresh ? assessDewPointFogRisk(current) : null;
+
   return (
     <section
       aria-label={t.readingsSectionTitle}
-      className="space-y-3 rounded-2xl border border-border bg-surface p-5"
+      className="space-y-4 rounded-2xl border border-border bg-surface p-5"
     >
       <h2 className="text-xl font-bold text-ink">{t.readingsSectionTitle}</h2>
 
-      {/* 1. Fog & visibility depth */}
-      <div className="rounded-xl border border-border bg-canvas p-4">
+      {/* 1. Fog & sightline depth */}
+      <div className="rounded-xl bg-canvas p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-base font-bold text-ink">
+          <div className="flex items-center gap-2 text-lg font-bold text-ink">
             <CloudFog className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
             <h3>{t.fogCardTitle}</h3>
           </div>
-          <span className={`rounded-lg border px-2.5 py-1 text-sm font-bold ${fog.badgeTone}`}>
+          <span className={`rounded-lg border px-3 py-1 text-sm font-bold ${fog.badgeTone}`}>
             {fog.badge}
           </span>
         </div>
@@ -215,13 +219,31 @@ export function EnvironmentDepthCard({
         <div className="mt-2 flex flex-wrap items-baseline gap-2.5">
           <p className="tabular-nums text-3xl font-bold text-ink">{visibility.primary}</p>
           {visibility.secondary ? (
-            <span className="tabular-nums text-sm font-medium text-ink-muted">
+            <span className="tabular-nums text-base font-medium text-ink-muted">
               ({visibility.secondary})
             </span>
           ) : null}
         </div>
 
-        <p className="mt-1.5 text-base leading-snug text-ink">{fog.meaning}</p>
+        <p className="mt-1.5 text-base leading-relaxed text-ink">{fog.meaning}</p>
+
+        <SightlineDiagram
+          visibilityM={current?.visibilityM}
+          fresh={weatherFresh}
+          labels={t.sightlineLabels}
+        />
+
+        {dewRisk?.likely ? (
+          <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-caution-border bg-sun-soft p-3 text-caution-ink">
+            <Droplets className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <p className="text-base font-bold leading-snug">{t.dewPointAlertTitle}</p>
+              <p className="text-sm leading-relaxed">
+                {t.dewPointAlertBody(formatNumber(dewRisk.spreadC, 1) ?? String(dewRisk.spreadC))}
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         <ThreeStepMeter
           labels={t.fogScaleLabels}
@@ -235,13 +257,13 @@ export function EnvironmentDepthCard({
       </div>
 
       {/* 2. Air quality & breathing depth */}
-      <div className="rounded-xl border border-border bg-canvas p-4">
+      <div className="rounded-xl bg-canvas p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-base font-bold text-ink">
+          <div className="flex items-center gap-2 text-lg font-bold text-ink">
             <Wind className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
             <h3>{t.airCardTitle}</h3>
           </div>
-          <span className={`rounded-lg border px-2.5 py-1 text-sm font-bold ${air.badgeTone}`}>
+          <span className={`rounded-lg border px-3 py-1 text-sm font-bold ${air.badgeTone}`}>
             {air.badge}
           </span>
         </div>
@@ -251,11 +273,11 @@ export function EnvironmentDepthCard({
             {aqiText ?? t.unavailableValue}
           </p>
           {aqiText ? (
-            <span className="text-sm font-semibold text-ink-muted">{t.aqiLabel}</span>
+            <span className="text-base font-semibold text-ink-muted">{t.aqiLabel}</span>
           ) : null}
         </div>
 
-        <p className="mt-1.5 text-base leading-snug text-ink">{air.meaning}</p>
+        <p className="mt-1.5 text-base leading-relaxed text-ink">{air.meaning}</p>
 
         <ThreeStepMeter
           labels={t.airScaleLabels}
@@ -268,7 +290,7 @@ export function EnvironmentDepthCard({
         />
 
         {baseline && baselineComparison ? (
-          <p className="mt-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-semibold text-ink">
+          <p className="mt-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-base font-semibold text-ink">
             {baselineComparison.band === 'better'
               ? t.baselineBetterText(baselineComparison.deltaAqi, baselineComparison.deltaPct)
               : baselineComparison.band === 'worse'
@@ -279,16 +301,16 @@ export function EnvironmentDepthCard({
       </div>
 
       {/* 3. Calm temperature & humidity row */}
-      <div className="space-y-2 rounded-xl border border-border bg-canvas px-4 py-3.5">
+      <div className="space-y-2 rounded-xl bg-canvas px-4 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <Thermometer className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
-            <span className="text-sm font-semibold text-ink-muted">{t.temperatureLabel}:</span>
+            <span className="text-base font-semibold text-ink-muted">{t.temperatureLabel}:</span>
             <span className="tabular-nums whitespace-nowrap text-xl font-bold text-ink">
               {tempText}
             </span>
             {tempOutsideComfort ? (
-              <span className="whitespace-nowrap rounded-md bg-caution-bg px-2 py-0.5 text-xs font-bold text-caution-ink">
+              <span className="whitespace-nowrap rounded-md bg-caution-bg px-2.5 py-0.5 text-sm font-bold text-caution-ink">
                 {comfort.minC}–{comfort.maxC} °C
               </span>
             ) : null}
@@ -300,7 +322,7 @@ export function EnvironmentDepthCard({
             <span className="tabular-nums text-base font-bold text-ink">{humidityText}</span>
           </div>
         </div>
-        {tempHint ? <p className="text-sm leading-snug text-ink-muted">{tempHint}</p> : null}
+        {tempHint ? <p className="text-base leading-snug text-ink-muted">{tempHint}</p> : null}
       </div>
     </section>
   );
