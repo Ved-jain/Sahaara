@@ -567,6 +567,7 @@ describe('Sahaara App', () => {
     expect(
       await screen.findByText(/47 points cleaner than 14-day average/i),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Gentle option if outdoor air stays heavy/i)).toBeInTheDocument();
     expect(screen.getByText(/Cleaner option later/i)).toBeInTheDocument();
     expect(screen.getByText(/126 US AQI/i)).toBeInTheDocument();
 
@@ -644,5 +645,79 @@ describe('Sahaara App', () => {
 
     await user.click(screen.getByRole('button', { name: 'Today' }));
     expect(await screen.findByText('Walk now')).toBeInTheDocument();
+  });
+
+  it('switches into 6:30 AM dense fog demo with dew-point alert, sightline marks, and gate check', async () => {
+    const user = userEvent.setup();
+    const client = createMockClient({
+      initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+    });
+
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '6:30 AM · Dense fog' }));
+    expect(
+      await screen.findByText(/Simulated demo morning preview — not current live weather/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText('180 m')).toBeInTheDocument();
+    expect(screen.getByText(/Ground fog can thicken rapidly nearby/i)).toBeInTheDocument();
+    expect(screen.getByText('Bench (50m)')).toBeInTheDocument();
+    expect(screen.getByText(/Walk after 9:30 am/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Dense fog' }));
+    expect(screen.getByText(/You noted "Dense fog" at/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to live weather' }));
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it('speaks guidance aloud via device speech synthesis when Polly audioUrl is null', async () => {
+    const user = userEvent.setup();
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speak: speakMock,
+        cancel: cancelMock,
+        getVoices: () => [{ lang: 'hi-IN', localService: true }],
+      },
+    });
+
+    try {
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+        voice: async () => ({
+          status: 'unavailable',
+          text: 'Conditions look steady for a short morning walk.',
+          audioUrl: null,
+          expiresAt: null,
+        }),
+      });
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      const listenButton = await screen.findByRole('button', { name: 'Listen to advisory' });
+      await user.click(listenButton);
+
+      expect(speakMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Spoken aloud using your device voice/i)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+      delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
+    }
   });
 });

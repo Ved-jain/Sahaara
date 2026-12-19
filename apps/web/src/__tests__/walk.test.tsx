@@ -145,3 +145,26 @@ test('a confirmed simulated exit requests one Hindi device utterance', () => {
   next();
   expect(speak).toHaveBeenCalledTimes(1);
 });
+
+test('ending a live walk logs a safe return and shows weekly walk count', async () => {
+  localStorage.clear();
+  vi.stubGlobal('isSecureContext', true);
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: { watchPosition: vi.fn(() => 1), clearWatch: vi.fn() },
+  });
+  render(<WalkingZone language="en" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manual coordinates & practice walk' }));
+  fireEvent.change(screen.getByLabelText('Zone latitude'), { target: { value: '28.6' } });
+  fireEvent.change(screen.getByLabelText('Zone longitude'), { target: { value: '77.2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Start live walk' }));
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'End walk' }));
+
+  expect(screen.getByText(/Walk finished — safe return logged \(1 walk this week\)\./i)).toBeInTheDocument();
+  expect(screen.getByText('Walks this week: 1')).toBeInTheDocument();
+  localStorage.clear();
+});

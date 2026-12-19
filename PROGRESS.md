@@ -140,3 +140,16 @@ Frontend and integration.
   - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `28/28` Vitest tests across 5 files including updated `walk.test.tsx` and `app.test.tsx`, `esbuild` + `vite build`) exited with `0`.
   - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across Hindi and English (`Today`, `My Walk`, `Family`, expanded/collapsed drawers) with `0` app console errors, `0` autofill warnings, and `0` 4xx/5xx API errors.
   - Known limits: AWS Polly audio returns `status: "unavailable"` locally without AWS deployment (text fallback renders clearly); live GPS inside headless/desktop Chrome is verified via mocked geolocation in `walk.test.tsx` (`Save where I am as my park`) and still needs physical phone GPS field testing.
+
+### Day 2+ — Warm Illustrated Visuals, Hindi Readability & Hackathon Differentiators (`feat/elder-first-ui`)
+- **Warm Garden Palette & Crisp Devanagari Typography**:
+  - Switched from clinical grey-blue to a warm sunlit sandstone/ivory & calming neem-green palette (`#FAF8F4` / `#FFFFFF` / `#18221D` / `#1B5E4A`) in `apps/web/src/styles/index.css`.
+  - Bundled `500` medium weight for both `@fontsource/noto-sans` and `@fontsource/noto-sans-devanagari` in `apps/web/src/main.tsx`, prioritized `Noto Sans Devanagari` under `html[lang='hi']` with `line-height: 1.72` / heading `1.42`, and formatted Hindi timestamps using natural day parts (`सुबह / दोपहर / शाम / रात`) in `apps/web/src/utils/format.ts` instead of English `am/pm`.
+- **Visual Graphics & Practical Elder Features (`apps/web/src/`)**:
+  - Built geometric SVG winter park illustration (`MorningParkScene`) adapting dynamically to fog visibility, air haze, and daylight/nighttime, plus interactive 4-stop park sightline diagram (`SightlineDiagram`: `0m -> 50m -> 200m -> 500m+`) in `MorningSceneIllustration.tsx`.
+  - Added Web Speech API (`hi-IN` / `en-IN`) spoken fallback in `AdvisoryCard.tsx` when local `/v1/voice` returns `audioUrl: null`, alongside temperature/AQI clothing & mask chips.
+  - Surfaced dew-point ground-fog thickening alerts (`T - Td <= 2.5 °C` in calm humid air) via `weatherInsights.ts` inside `EnvironmentDepthCard.tsx`.
+  - Added gentle indoor/courtyard mobility plan (`IndoorAlternativeCard.tsx`) under `NO_FAVOURABLE_WINDOW`, 1-tap balcony gate fog check (`GroundTruthCheck.tsx`), anchored morning Demo Preview presets (`DemoPreviewBar.tsx` + `demoScenarios.ts` clearly labeled as simulated), and safe-return completion tracking with a 7-day walk badge in `WalkingZone.tsx`.
+- **Verification**:
+  - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `35/35` Vitest tests across `6` files including `weatherInsights.test.ts`, `esbuild` + `vite build`) exited with `0`.
+  - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across live Hindi (`आज`), anchored `सुबह 6:30 · घना कोहरा` demo (`सुबह 9:30 के बाद सैर करें`), English dense fog, and `My Walk`, with `0` app console errors and `0` failed API calls.
