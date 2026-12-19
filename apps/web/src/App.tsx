@@ -400,7 +400,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   }
 
   function handleOpenPreferencesFromWindow() {
-    setMoreDetailsOpen(true);
+    setActiveTab('settings');
     setPrefsOpen(true);
     window.setTimeout(() => {
       document.getElementById('walk-preferences-section')?.scrollIntoView?.({ behavior: 'smooth' });
@@ -494,10 +494,10 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
     language === 'hi'
       ? moreDetailsOpen
         ? 'अतिरिक्त मौसम डेटा छुपाएं'
-        : 'अधिक मौसम डेटा, घंटेवार अनुमान व डेमो देखें'
+        : 'अधिक मौसम डेटा व घंटेवार अनुमान देखें'
       : moreDetailsOpen
-        ? 'Hide detailed weather data & demo'
-        : 'More weather details, hourly view & demo';
+        ? 'Hide detailed weather data & sources'
+        : 'More weather details & hourly view';
 
   return (
     <div className="min-h-dvh bg-canvas pb-24 text-ink">
@@ -640,15 +640,6 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
 
                       <GroundTruthCheck timeZone={preferences.timeZone} language={language} t={t} />
 
-                      <DemoPreviewBar
-                        scenario={demoScenario}
-                        t={t}
-                        onChange={next => {
-                          setDemoScenario(next);
-                          setNowMs(Date.now());
-                        }}
-                      />
-
                       <TechnicalDetailsDrawer
                         snapshot={displayedEnv.snapshot}
                         current={displayedEnv.current}
@@ -659,23 +650,6 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                         t={t}
                         nowMs={displayedNowMs}
                       />
-
-                      {selectedLocation ? (
-                        <PreferencesPanel
-                          preferences={preferences}
-                          t={t}
-                          open={prefsOpen}
-                          saving={savingPrefs}
-                          savedMessage={prefsSavedMessage}
-                          saveError={prefsSaveError}
-                          onToggleOpen={() => {
-                            setPrefsOpen(open => !open);
-                            setPrefsSavedMessage(null);
-                            setPrefsSaveError(null);
-                          }}
-                          onSave={handleSavePreferences}
-                        />
-                      ) : null}
                     </div>
                   ) : null}
                 </section>
@@ -693,12 +667,54 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
 
         {activeTab === 'family' ? (
           <>
-            <ApnapanStudio language={language} onProfileChange={setApnapanProfile} />
+            <ApnapanStudio
+              language={language}
+              mode="onboarding"
+              onOpenSettings={() => setActiveTab('settings')}
+              onProfileChange={setApnapanProfile}
+            />
             <FamilyPanel
               language={language}
               adult={client}
               family={familyClient}
               onAdultLinks={setFamilyLinks}
+            />
+          </>
+        ) : null}
+
+        {activeTab === 'settings' ? (
+          <>
+            <ApnapanStudio
+              language={language}
+              mode="settings"
+              onProfileChange={setApnapanProfile}
+            />
+
+            {selectedLocation ? (
+              <PreferencesPanel
+                preferences={preferences}
+                t={t}
+                open={prefsOpen}
+                saving={savingPrefs}
+                savedMessage={prefsSavedMessage}
+                saveError={prefsSaveError}
+                onToggleOpen={() => {
+                  setPrefsOpen(open => !open);
+                  setPrefsSavedMessage(null);
+                  setPrefsSaveError(null);
+                }}
+                onSave={handleSavePreferences}
+              />
+            ) : null}
+
+            <DemoPreviewBar
+              scenario={demoScenario}
+              t={t}
+              onChange={next => {
+                setDemoScenario(next);
+                setNowMs(Date.now());
+                setActiveTab('today');
+              }}
             />
           </>
         ) : null}

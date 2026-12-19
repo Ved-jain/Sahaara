@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { ChevronDown, ChevronUp, HeartHandshake, Mic, Play, Square, Trash2, Upload } from 'lucide-react';
+import {
+  CheckCircle2,
+  HeartHandshake,
+  Mic,
+  Play,
+  Settings,
+  Square,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { Language } from '../api/types';
 import {
   clearApnapanProfile,
   cloneVoiceWithElevenLabs,
+  getEffectiveElevenLabsKey,
   loadApnapanProfile,
   saveApnapanProfile,
   type ApnapanProfile,
@@ -12,6 +22,8 @@ import {
 
 interface ApnapanStudioProps {
   language: Language;
+  mode?: 'onboarding' | 'settings';
+  onOpenSettings?: () => void;
   onProfileChange?: (profile: ApnapanProfile | null) => void;
 }
 
@@ -22,7 +34,12 @@ const RELATION_OPTIONS: Record<RelationKey, { hi: string; en: string }> = {
   family: { hi: 'परिवार', en: 'Family' },
 };
 
-export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps) {
+export function ApnapanStudio({
+  language,
+  mode = 'onboarding',
+  onOpenSettings,
+  onProfileChange,
+}: ApnapanStudioProps) {
   const hi = language === 'hi';
   const [profile, setProfile] = useState<ApnapanProfile | null>(() => loadApnapanProfile());
   const [relationKey, setRelationKey] = useState<RelationKey>(
@@ -34,7 +51,6 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
   );
   const [apiKeyInput, setApiKeyInput] = useState(() => profile?.elevenLabsApiKey ?? '');
   const [voiceId, setVoiceId] = useState<string | null>(() => profile?.elevenLabsVoiceId ?? null);
-  const [aiOpen, setAiOpen] = useState(false);
 
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -49,41 +65,54 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
   const timerRef = useRef<number | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
+  const hasEnvKey = Boolean((import.meta.env.VITE_ELEVENLABS_API_KEY as string | undefined)?.trim());
+
   const copy = hi
     ? {
-        title: 'अपनापन — अपनों की आवाज़',
+        title: mode === 'settings' ? 'अपनापन आवाज़ और AI क्लोनिंग बदलें' : 'अपनापन — अपनों की आवाज़',
         subtitle:
-          'एक बार अपनी आवाज़ रिकॉर्ड करें। दादाजी / दादीजी जब ऐप खोलेंगे, तो जैकेट, मास्क और कोहरे की सलाह आपकी जानी-पहचानी आवाज़ में सुनाई देगी।',
+          mode === 'settings'
+            ? 'यहाँ नई आवाज़ रिकॉर्ड करें, फ़ाइल बदलें या ElevenLabs AI क्लोनिंग जोड़ें।'
+            : 'एक बार 1–2 मिनट अपनी आवाज़ रिकॉर्ड/अपलोड करें। सहेजते ही यह बॉक्स हट जाएगा और मौसम की पूरी जानकारी आपकी आवाज़ में बोलेगी।',
         relationLabel: 'आपका रिश्ता',
         nameLabel: 'आपका नाम (जैसे: वेद)',
         namePlaceholder: 'अपना नाम लिखें',
         recordBtn: 'अपनी आवाज़ रिकॉर्ड करें (90s तक)',
         uploadBtn: 'ऑडियो फ़ाइल अपलोड करें',
         stopBtn: 'रिकॉर्डिंग रोकें',
-        playSampleBtn: 'अपना संदेश सुनें',
-        saveBtn: 'नाम व आवाज़ सहेजें',
+        playSampleBtn: 'अपना सैंपल सुनें',
+        saveBtn: 'सहेजें और पूरा करें',
         clearBtn: 'आवाज़ हटाएँ',
         sampleScript:
-          'ElevenLabs से हूबहू आवाज़ बनाने के लिए ~1 मिनट बोलें या ऑडियो फ़ाइल अपलोड करें: "नमस्ते दादाजी, मैं बोल रहा हूँ — ठंड या प्रदूषण हो तो कृपया जैकेट और मास्क पहनकर ही टहलें…"',
-        savedMsg: 'अपनापन आवाज़ सहेजी गई — अब होम स्क्रीन पर आपका नाम और आवाज़ चलेगी।',
-        largeSampleMsg: 'ऑडियो सैंपल तैयार है — AI क्लोनिंग बटन दबाकर इसे अपनी आवाज़ में जोड़ें।',
+          'उदाहरण: "नमस्ते दादाजी, मैं बोल रहा हूँ — ठंड या प्रदूषण हो तो जैकेट व मास्क पहनें और मेरी बात मानकर सुरक्षित समय पर ही टहलें।"',
+        savedMsg:
+          'आपका ऑडियो सहेजा गया। पूरे मौसम पूर्वानुमान को हूबहू अपनी आवाज़ में सुनने के लिए नीचे ElevenLabs API कुंजी जोड़ें।',
+        clonedMsg: 'आपकी ElevenLabs AI आवाज़ तैयार है — अब पूरा मौसम आपकी आवाज़ में बोलेगा।',
         clearedMsg: 'अपनापन आवाज़ हटा दी गई।',
-        micUnsupported: 'इस ब्राउज़र में माइक्रोफ़ोन रिकॉर्डिंग उपलब्ध नहीं है। आप फ़ाइल अपलोड या नाम सहेज सकते हैं।',
+        micUnsupported:
+          'इस ब्राउज़र में माइक्रोफ़ोन रिकॉर्डिंग उपलब्ध नहीं है। आप ऑडियो फ़ाइल अपलोड कर सकते हैं।',
         micDenied: 'माइक्रोफ़ोन की अनुमति नहीं मिली। कृपया ब्राउज़र अनुमति जाँचें।',
-        aiToggle: 'ElevenLabs AI Voice Cloning (1–2 मिनट सैंपल)',
-        aiExplain:
-          'चाहें तो अपनी ElevenLabs API कुंजी डालें — इससे पूरी दैनिक हिंदी सलाह हूबहू आपकी आवाज़ (multilingual_v2) में बनेगी। प्रोडक्शन में यह काम बैकएंड Lambda + S3 से चलता है।',
+        aiHeading: 'ElevenLabs AI Voice Cloning (आपकी आवाज़ में पूरा पूर्वानुमान)',
+        aiExplain: hasEnvKey
+          ? 'पर्यावरण से ElevenLabs API कुंजी पहले से जुड़ी है — रिकॉर्ड/अपलोड करते ही आपकी आवाज़ अपने आप क्लोन हो जाएगी।'
+          : 'ब्राउज़र अकेले वॉइस क्लोन नहीं बना सकता — अपनी ElevenLabs API कुंजी (Starter प्लान+) एक बार डालें, फिर आपकी 1 रिकॉर्डिंग से पूरा मौसम आपकी आवाज़ में बोलेगा।',
         apiKeyLabel: 'ElevenLabs API Key',
-        cloneBtn: 'मेरी आवाज़ AI से क्लोन करें',
-        cloningBtn: 'क्लोन तैयार हो रहा है…',
-        clonedMsg: 'आपकी ElevenLabs AI आवाज़ जुड़ गई — अब पूरी सलाह आपकी आवाज़ में बोलेगी।',
-        needSampleFirst: 'पहले अपनी आवाज़ रिकॉर्ड/अपलोड करें और API कुंजी डालें।',
-        cloneFailed: 'AI आवाज़ क्लोन नहीं हो सकी। API कुंजी और इंटरनेट जाँचें।',
+        cloneBtn: 'मेरी आवाज़ AI से जोड़ें',
+        cloningBtn: 'आपकी आवाज़ क्लोन हो रही है…',
+        needSampleFirst: 'पहले अपनी आवाज़ रिकॉर्ड या अपलोड करें और API कुंजी डालें।',
+        activeTitle: 'अपनापन आवाज़ सक्रिय है',
+        activeClonedDesc: (name: string) =>
+          `${name || 'परिवार'} की क्लोन की गई AI आवाज़ तैयार है — होम स्क्रीन पर पूरा मौसम इसी आवाज़ में बोलेगा।`,
+        activeClipDesc: (name: string) =>
+          `${name || 'परिवार'} की ऑडियो सहेजी गई है। AI वॉइस क्लोनिंग जोड़ने या ऑडियो बदलने के लिए सेटिंग्स खोलें।`,
+        changeInSettingsBtn: 'सेटिंग्स में आवाज़ बदलें',
       }
     : {
-        title: 'Apnapan — Loved One’s Voice',
+        title: mode === 'settings' ? 'Change Apnapan Audio & AI Voice' : 'Apnapan — Loved One’s Voice',
         subtitle:
-          'Record or upload 1–2 minutes of your voice from another city. Grandparents hear daily jacket, mask, and fog precautions in a voice they trust.',
+          mode === 'settings'
+            ? 'Re-record your voice clip, upload a new file, or manage ElevenLabs AI voice cloning.'
+            : 'Record or upload your voice once. Setup disappears once saved, and your daily alerts use your voice.',
         relationLabel: 'Your relationship',
         nameLabel: 'Your first name',
         namePlaceholder: 'e.g. Ved',
@@ -91,25 +120,36 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
         uploadBtn: 'Upload audio clip',
         stopBtn: 'Stop recording',
         playSampleBtn: 'Play sample',
-        saveBtn: 'Save Apnapan voice',
+        saveBtn: 'Save & finish setup',
         clearBtn: 'Remove voice',
         sampleScript:
-          'Speak naturally for ~1 min (or upload an audio file) for ElevenLabs voice cloning: "Namaste Dadaji, please wear your warm jacket and mask before stepping out today…"',
-        savedMsg: 'Apnapan voice saved — today’s home screen will speak with your greeting.',
-        largeSampleMsg: 'Audio clip loaded in memory — tap Clone below to connect it with ElevenLabs.',
-        clearedMsg: 'Apnapan voice cleared.',
-        micUnsupported: 'Microphone recording is unavailable in this browser. Upload a file or save your name.',
+          'Speak naturally (~1 min for best cloning): "Namaste Dadaji, please wear your warm jacket and mask before stepping out today..."',
+        savedMsg:
+          'Voice clip saved. Add an ElevenLabs API key below to synthesize every forecast dynamically in your exact voice.',
+        clonedMsg: 'ElevenLabs AI voice connected — every daily forecast will speak in your voice.',
+        clearedMsg: 'Apnapan voice removed.',
+        micUnsupported:
+          'Microphone recording is unavailable in this browser. Upload an audio clip or save your name.',
         micDenied: 'Microphone permission was denied. Allow mic access and try again.',
-        aiToggle: 'ElevenLabs AI Voice Cloning (1–2 min audio)',
-        aiExplain:
-          'Paste your ElevenLabs API key for live multilingual_v2 cloning in the browser demo. In production AWS architecture, your backend Lambda calls ElevenLabs and caches clips in S3.',
+        aiHeading: 'ElevenLabs AI Voice Cloning (Full Forecast in Your Voice)',
+        aiExplain: hasEnvKey
+          ? 'An ElevenLabs API key is loaded from your environment — recording or uploading auto-clones your voice cleanly.'
+          : 'Pure browsers cannot clone voices on-device. Paste an ElevenLabs API key (Starter plan+) once and your single clip will speak every forecast dynamically.',
         apiKeyLabel: 'ElevenLabs API Key',
         cloneBtn: 'Clone my voice with ElevenLabs',
-        cloningBtn: 'Cloning voice…',
-        clonedMsg: 'ElevenLabs cloned voice connected — daily precautions will speak in your voice.',
+        cloningBtn: 'Cloning your voice…',
         needSampleFirst: 'Record or upload an audio clip and enter an ElevenLabs API key first.',
-        cloneFailed: 'Could not clone voice with ElevenLabs. Check your API key and connection.',
+        activeTitle: 'Apnapan voice is ready',
+        activeClonedDesc: (name: string) =>
+          `${name || 'Family'}’s AI-cloned voice is connected — daily weather & precautions speak in this voice.`,
+        activeClipDesc: (name: string) =>
+          `${name || 'Family'}’s clip is saved. Open Settings to change your recording or connect ElevenLabs voice cloning.`,
+        changeInSettingsBtn: 'Change audio in Settings',
       };
+
+  useEffect(() => {
+    setProfile(loadApnapanProfile());
+  }, [language]);
 
   useEffect(() => {
     return () => {
@@ -129,26 +169,63 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
     onProfileChange?.(next);
   }
 
-  function applyAudioSample(blob: Blob) {
-    lastBlobRef.current = blob;
-    if (blob.size > 1_200_000) {
-      setStatusNote(copy.largeSampleMsg);
+  async function runAutoClone(sampleBlob: Blob, currentProfile: ApnapanProfile) {
+    const key = getEffectiveElevenLabsKey(currentProfile);
+    if (!key) {
+      setStatusNote(copy.savedMsg);
       return;
     }
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = typeof reader.result === 'string' ? reader.result : null;
-      setGreetingDataUrl(result);
+
+    setCloning(true);
+    setErrorNote(null);
+    try {
+      const createdVoiceId = await cloneVoiceWithElevenLabs(
+        sampleBlob,
+        currentProfile.speakerName || RELATION_OPTIONS[currentProfile.relationKey].en,
+        key,
+      );
+      setVoiceId(createdVoiceId);
+      const withClone: ApnapanProfile = {
+        ...currentProfile,
+        elevenLabsVoiceId: createdVoiceId,
+        updatedAt: new Date().toISOString(),
+      };
+      commitProfile(withClone);
+      setStatusNote(copy.clonedMsg);
+    } catch (err) {
+      setErrorNote(err instanceof Error ? err.message : copy.savedMsg);
+    } finally {
+      setCloning(false);
+    }
+  }
+
+  function applyAudioSample(blob: Blob) {
+    lastBlobRef.current = blob;
+    const key = apiKeyInput.trim() || null;
+
+    const persistWithOptionalUrl = (dataUrl: string | null) => {
+      setGreetingDataUrl(dataUrl);
       const updated: ApnapanProfile = {
         relationKey,
         speakerName: speakerName.trim(),
-        greetingDataUrl: result,
+        greetingDataUrl: dataUrl,
         elevenLabsVoiceId: voiceId,
-        elevenLabsApiKey: apiKeyInput.trim() || null,
+        elevenLabsApiKey: key,
         updatedAt: new Date().toISOString(),
       };
       commitProfile(updated);
-      setStatusNote(copy.savedMsg);
+      void runAutoClone(blob, updated);
+    };
+
+    if (blob.size > 1_200_000) {
+      persistWithOptionalUrl(null);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : null;
+      persistWithOptionalUrl(result);
     };
     reader.readAsDataURL(blob);
   }
@@ -227,7 +304,7 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
       updatedAt: new Date().toISOString(),
     };
     commitProfile(next);
-    setStatusNote(copy.savedMsg);
+    setStatusNote(next.elevenLabsVoiceId ? copy.clonedMsg : copy.savedMsg);
   }
 
   function handleClear() {
@@ -251,41 +328,70 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
     });
   }
 
-  async function handleCloneWithAi() {
+  async function handleManualClone() {
     setErrorNote(null);
     setStatusNote(null);
     let sampleBlob = lastBlobRef.current;
     if (!sampleBlob && greetingDataUrl) {
       sampleBlob = await (await fetch(greetingDataUrl)).blob();
     }
-    if (!sampleBlob || !apiKeyInput.trim()) {
+    const effectiveKey =
+      apiKeyInput.trim() ||
+      (import.meta.env.VITE_ELEVENLABS_API_KEY as string | undefined)?.trim() ||
+      '';
+    if (!sampleBlob || !effectiveKey) {
       setErrorNote(copy.needSampleFirst);
       return;
     }
 
-    setCloning(true);
-    try {
-      const createdVoiceId = await cloneVoiceWithElevenLabs(
-        sampleBlob,
-        speakerName.trim() || RELATION_OPTIONS[relationKey].en,
-        apiKeyInput.trim(),
-      );
-      setVoiceId(createdVoiceId);
-      const next: ApnapanProfile = {
-        relationKey,
-        speakerName: speakerName.trim(),
-        greetingDataUrl,
-        elevenLabsVoiceId: createdVoiceId,
-        elevenLabsApiKey: apiKeyInput.trim(),
-        updatedAt: new Date().toISOString(),
-      };
-      commitProfile(next);
-      setStatusNote(copy.clonedMsg);
-    } catch {
-      setErrorNote(copy.cloneFailed);
-    } finally {
-      setCloning(false);
-    }
+    const updated: ApnapanProfile = {
+      relationKey,
+      speakerName: speakerName.trim(),
+      greetingDataUrl,
+      elevenLabsVoiceId: voiceId,
+      elevenLabsApiKey: apiKeyInput.trim() || null,
+      updatedAt: new Date().toISOString(),
+    };
+    await runAutoClone(sampleBlob, updated);
+  }
+
+  // Once uploaded/saved on the onboarding view (Family tab), hide the full recorder box cleanly
+  // and point users to the Settings tab if they want to change their voice later.
+  if (mode === 'onboarding' && profile) {
+    return (
+      <section
+        aria-label={copy.activeTitle}
+        className="rounded-2xl border border-border bg-surface p-5"
+      >
+        <div className="flex items-start gap-3">
+          <div
+            aria-hidden="true"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black text-white"
+          >
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-bold text-ink">{copy.activeTitle}</h2>
+            <p className="mt-1 text-base leading-relaxed text-ink-muted">
+              {profile.elevenLabsVoiceId
+                ? copy.activeClonedDesc(profile.speakerName)
+                : copy.activeClipDesc(profile.speakerName)}
+            </p>
+          </div>
+        </div>
+
+        {onOpenSettings ? (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-subtle px-4 text-base font-bold text-ink hover:bg-[#E5E5E5]"
+          >
+            <Settings className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{copy.changeInSettingsBtn}</span>
+          </button>
+        ) : null}
+      </section>
+    );
   }
 
   return (
@@ -330,10 +436,10 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
         </div>
       </div>
 
-      <label htmlFor="apnapan-speaker-name" className="block text-base font-bold text-ink">
+      <label htmlFor={`apnapan-speaker-name-${mode}`} className="block text-base font-bold text-ink">
         {copy.nameLabel}
         <input
-          id="apnapan-speaker-name"
+          id={`apnapan-speaker-name-${mode}`}
           name="apnapanSpeakerName"
           type="text"
           value={speakerName}
@@ -351,8 +457,9 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
         {!recording ? (
           <button
             type="button"
+            disabled={cloning}
             onClick={() => void startRecording()}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-black px-4 py-2.5 text-base font-bold text-white hover:bg-brand-hover"
+            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-black px-4 py-2.5 text-base font-bold text-white hover:bg-brand-hover disabled:opacity-60"
           >
             <Mic className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{copy.recordBtn}</span>
@@ -370,6 +477,22 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
           </button>
         )}
 
+        <label
+          htmlFor={`apnapan-audio-upload-${mode}`}
+          className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-base font-bold text-ink hover:bg-surface-subtle"
+        >
+          <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>{copy.uploadBtn}</span>
+          <input
+            id={`apnapan-audio-upload-${mode}`}
+            name="apnapanAudioUpload"
+            type="file"
+            accept="audio/*"
+            onChange={handleFileUpload}
+            className="sr-only"
+          />
+        </label>
+
         {greetingDataUrl ? (
           <button
             type="button"
@@ -380,23 +503,44 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
             <span>{copy.playSampleBtn}</span>
           </button>
         ) : null}
-
-        <label
-          htmlFor="apnapan-audio-upload"
-          className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-base font-bold text-ink hover:bg-surface-subtle"
-        >
-          <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>{copy.uploadBtn}</span>
-          <input
-            id="apnapan-audio-upload"
-            name="apnapanAudioUpload"
-            type="file"
-            accept="audio/*"
-            onChange={handleFileUpload}
-            className="sr-only"
-          />
-        </label>
       </div>
+
+      {/* ElevenLabs AI Voice Cloning form visible directly so users never miss how full forecast cloning works */}
+      <form
+        className="space-y-3 rounded-xl bg-surface-subtle p-4"
+        onSubmit={e => {
+          e.preventDefault();
+          void handleManualClone();
+        }}
+      >
+        <p className="text-base font-bold text-ink">{copy.aiHeading}</p>
+        <p className="text-sm leading-relaxed text-ink-muted">{copy.aiExplain}</p>
+        {!hasEnvKey ? (
+          <label
+            htmlFor={`apnapan-elevenlabs-key-${mode}`}
+            className="block text-sm font-bold text-ink"
+          >
+            {copy.apiKeyLabel}
+            <input
+              id={`apnapan-elevenlabs-key-${mode}`}
+              name="apnapanElevenLabsKey"
+              type="password"
+              autoComplete="off"
+              value={apiKeyInput}
+              onChange={e => setApiKeyInput(e.target.value)}
+              placeholder="sk_..."
+              className="mt-1 min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 text-base text-ink"
+            />
+          </label>
+        ) : null}
+        <button
+          type="submit"
+          disabled={cloning}
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-black px-4 text-base font-bold text-white hover:bg-brand-hover disabled:opacity-60"
+        >
+          {cloning ? copy.cloningBtn : copy.cloneBtn}
+        </button>
+      </form>
 
       <div className="flex flex-wrap gap-2.5">
         <button
@@ -437,50 +581,6 @@ export function ApnapanStudio({ language, onProfileChange }: ApnapanStudioProps)
           {errorNote}
         </p>
       ) : null}
-
-      <div className="border-t border-border pt-3">
-        <button
-          type="button"
-          aria-expanded={aiOpen}
-          onClick={() => setAiOpen(v => !v)}
-          className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-2 text-left text-base font-bold text-ink hover:bg-surface-subtle"
-        >
-          <span>{copy.aiToggle}</span>
-          {aiOpen ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-        </button>
-
-        {aiOpen ? (
-          <form
-            className="mt-3 space-y-3 rounded-xl bg-surface-subtle p-4"
-            onSubmit={e => {
-              e.preventDefault();
-              void handleCloneWithAi();
-            }}
-          >
-            <p className="text-sm leading-relaxed text-ink-muted">{copy.aiExplain}</p>
-            <label htmlFor="apnapan-elevenlabs-key" className="block text-sm font-bold text-ink">
-              {copy.apiKeyLabel}
-              <input
-                id="apnapan-elevenlabs-key"
-                name="apnapanElevenLabsKey"
-                type="password"
-                autoComplete="off"
-                value={apiKeyInput}
-                onChange={e => setApiKeyInput(e.target.value)}
-                placeholder="sk_..."
-                className="mt-1 min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 text-base text-ink"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={cloning}
-              className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-black px-4 text-base font-bold text-white hover:bg-brand-hover disabled:opacity-60"
-            >
-              {cloning ? copy.cloningBtn : copy.cloneBtn}
-            </button>
-          </form>
-        ) : null}
-      </div>
     </section>
   );
 }

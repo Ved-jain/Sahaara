@@ -22,6 +22,7 @@ import type {
 } from '../api/types';
 import type { Translations } from '../i18n/translations';
 import {
+  getEffectiveElevenLabsKey,
   synthesizeElevenLabsAudio,
   type ApnapanProfile,
   type ElderPrecaution,
@@ -125,7 +126,8 @@ export function AdvisoryCard({
   const audioUrl = voice?.status === 'available' ? voice.audioUrl : null;
   const visibleVoiceText = voice?.text ?? null;
   const speechTextToSpeak = spokenCommandText || visibleVoiceText || '';
-  const hasElevenLabs = Boolean(apnapan?.elevenLabsVoiceId && apnapan?.elevenLabsApiKey);
+  const effectiveElevenLabsKey = getEffectiveElevenLabsKey(apnapan);
+  const hasElevenLabs = Boolean(apnapan?.elevenLabsVoiceId && effectiveElevenLabsKey);
   const hasGreetingAudio = Boolean(apnapan?.greetingDataUrl);
 
   const hasBrowserSpeech =
@@ -300,23 +302,24 @@ export function AdvisoryCard({
       }
     }
 
-    // Priority 1: Real ElevenLabs cloned voice if configured in Apnapan Studio
-    if (hasElevenLabs && apnapan?.elevenLabsVoiceId && apnapan?.elevenLabsApiKey && speechTextToSpeak) {
+    // Priority 1: Real ElevenLabs cloned voice if configured in Apnapan Studio / Settings
+    if (hasElevenLabs && apnapan?.elevenLabsVoiceId && effectiveElevenLabsKey && speechTextToSpeak) {
       setSynthesizingAi(true);
       setPlaybackError(null);
       try {
         const objectUrl = await synthesizeElevenLabsAudio(
           speechTextToSpeak,
           apnapan.elevenLabsVoiceId,
-          apnapan.elevenLabsApiKey,
+          effectiveElevenLabsKey,
         );
         clonedUrlRef.current = objectUrl;
         setSynthesizingAi(false);
         await startAudioElement(objectUrl, 'apnapan');
         return;
-      } catch {
+      } catch (err) {
         setSynthesizingAi(false);
-        // Gracefully fall through to recorded greeting / Polly / device voice
+        setPlaybackError(err instanceof Error ? err.message : t.voicePlaybackFailed);
+        return;
       }
     }
 
@@ -521,12 +524,22 @@ export function AdvisoryCard({
 
               {speechNotice === 'apnapan' && playbackState === 'playing' ? (
                 <p className="text-sm font-medium text-ink-muted">
-                  {hi
-                    ? 'अपनापन परिवार संदेश के साथ सलाह सुनाई जा रही है।'
-                    : 'Playing loved-one greeting with daily precaution guidance.'}
+                  {hasElevenLabs
+                    ? hi
+                      ? 'ElevenLabs अपनापन क्लोन आवाज़ में पूरा मौसम सुनाया जा रहा है।'
+                      : 'Speaking full forecast in ElevenLabs cloned Apnapan voice.'
+                    : hi
+                      ? 'पहले आपकी रिकॉर्डिंग चली, फिर फ़ोन की आवाज़। पूरे मौसम को अपनी आवाज़ में सुनने के लिए सेटिंग्स में ElevenLabs कुंजी जोड़ें।'
+                      : 'Playing your recorded clip followed by device voice. Add an ElevenLabs API key in Settings for full voice cloning.'}
                 </p>
               ) : speechNotice === 'device' && playbackState === 'playing' ? (
-                <p className="text-sm font-medium text-ink-muted">{t.voiceDeviceNote}</p>
+                <p className="text-sm font-medium text-ink-muted">
+                  {apnapan && !hasElevenLabs
+                    ? hi
+                      ? 'पूरा मौसम आपकी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में ElevenLabs कुंजी जोड़ें।'
+                      : 'Connect an ElevenLabs API key in Settings to hear the full forecast in your cloned voice.'
+                    : t.voiceDeviceNote}
+                </p>
               ) : null}
 
               {progress.duration > 0 && (playbackState === 'playing' || playbackState === 'paused') ? (

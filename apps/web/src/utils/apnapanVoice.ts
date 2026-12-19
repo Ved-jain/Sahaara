@@ -154,9 +154,36 @@ export function buildSpokenGuidanceText(
   return combined;
 }
 
+export function getEffectiveElevenLabsKey(profile: ApnapanProfile | null): string | null {
+  const userKey = profile?.elevenLabsApiKey?.trim();
+  if (userKey) return userKey;
+  const envKey = (import.meta.env.VITE_ELEVENLABS_API_KEY as string | undefined)?.trim();
+  return envKey || null;
+}
+
+function getElevenLabsBaseUrl(): string {
+  // Route through Vite's server proxy in local dev to avoid browser CORS rejections.
+  return import.meta.env.DEV ? '/elevenlabs-api/v1' : 'https://api.elevenlabs.io/v1';
+}
+
+async function formatElevenLabsFailure(response: Response): Promise<string> {
+  let detail = '';
+  try {
+    const json = (await response.json()) as { detail?: { message?: string; status?: string } | string };
+    if (typeof json.detail === 'string') detail = json.detail;
+    else if (json.detail?.message) detail = json.detail.message;
+  } catch {
+    // Ignore non-JSON body.
+  }
+  if (response.status === 401 || response.status === 403 || detail.toLowerCase().includes('clone')) {
+    return `ElevenLabs requires a valid API key on Starter plan+ for voice cloning (${response.status}).${detail ? ` ${detail}` : ''}`;
+  }
+  return `ElevenLabs request failed (${response.status})${detail ? `: ${detail}` : ''}.`;
+}
+
 /**
  * Uploads a recorded family audio sample to ElevenLabs Instant Voice Cloning when an API key
- * is provided by the user.
+ * is provided via Settings or VITE_ELEVENLABS_API_KEY.
  */
 export async function cloneVoiceWithElevenLabs(
   sample: Blob,
@@ -166,20 +193,22 @@ export async function cloneVoiceWithElevenLabs(
   const form = new FormData();
   form.append('name', `Sahaara-${speakerName.trim() || 'Family'}`);
   form.append('description', 'Apnapan family voice companion for elder morning walk guidance');
-  form.append('files', sample, 'apnapan-sample.webm');
+  form.append('remove_background_noise', 'true');
+  const ext = sample.type.includes('mp4') ? 'm4a' : sample.type.includes('mpeg') ? 'mp3' : 'webm';
+  form.append('files', sample, `apnapan-sample.${ext}`);
 
-  const response = await fetch('https://api.elevenlabs.io/v1/voices/add', {
+  const response = await fetch(`${getElevenLabsBaseUrl()}/voices/add`, {
     method: 'POST',
     headers: { 'xi-api-key': apiKey.trim() },
     body: form,
   });
 
   if (!response.ok) {
-    throw new Error(`ElevenLabs voice clone failed (${response.status})`);
+    throw new Error(await formatElevenLabsFailure(response));
   }
   const data = (await response.json()) as { voice_id?: string };
   if (!data.voice_id) {
-    throw new Error('ElevenLabs did not return a voice_id');
+    throw new Error('ElevenLabs did not return a voice_id.');
   }
   return data.voice_id;
 }
@@ -193,7 +222,7 @@ export async function synthesizeElevenLabsAudio(
   apiKey: string,
 ): Promise<string> {
   const response = await fetch(
-    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
+    `${getElevenLabsBaseUrl()}/text-to-speech/${encodeURIComponent(voiceId)}`,
     {
       method: 'POST',
       headers: {
@@ -209,7 +238,7 @@ export async function synthesizeElevenLabsAudio(
     },
   );
   if (!response.ok) {
-    throw new Error(`ElevenLabs TTS failed (${response.status})`);
+    throw new Error(await formatElevenLabsFailure(response));
   }
   const blob = await response.blob();
   return URL.createObjectURL(blob);
