@@ -66,7 +66,8 @@ export function MorningParkScene({
   return (
     <svg
       viewBox="0 0 360 118"
-      className="h-[116px] w-full rounded-xl border border-black/8"
+      preserveAspectRatio="xMidYMid slice"
+      className="block h-[96px] w-full overflow-hidden rounded-xl border border-black/8"
       role="img"
       aria-hidden="true"
     >

@@ -113,7 +113,7 @@ export function HourlyOutlook({
                   {formatTimeInZone(hour.validAt, timeZone, language)}
                 </span>
                 {inSuggestedWindow ? (
-                  <span className="rounded-md bg-favourable-badge px-2 py-0.5 text-xs font-bold text-white">
+                  <span className="rounded-md bg-favourable-badge px-2 py-0.5 text-sm font-bold text-white">
                     {t.outlookSuggestedTag}
                   </span>
                 ) : null}

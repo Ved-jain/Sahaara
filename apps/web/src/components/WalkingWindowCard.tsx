@@ -131,7 +131,7 @@ export function WalkingWindowCard({
       <button
         type="button"
         onClick={onOpenPreferences}
-        className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-brand bg-brand-soft px-4 py-2.5 text-base font-semibold text-brand transition-colors hover:bg-[#D5E6F5]"
+        className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-brand bg-brand-soft px-4 py-2.5 text-base font-semibold text-brand transition-colors hover:bg-[#CFE6DD]"
       >
         <SlidersHorizontal className="h-5 w-5 shrink-0" aria-hidden="true" />
         <span>{t.adjustWalkTimes}</span>

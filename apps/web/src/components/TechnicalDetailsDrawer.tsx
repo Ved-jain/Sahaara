@@ -120,7 +120,7 @@ export function TechnicalDetailsDrawer({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-ink">{t.baselineTitle}</h3>
                 {baselineComparison ? (
-                  <span className="rounded-lg bg-surface px-2.5 py-1 text-xs font-bold text-ink">
+                  <span className="rounded-lg bg-surface px-2.5 py-1 text-sm font-bold text-ink">
                     {baselineComparison.band === 'better'
                       ? t.baselineBetterTag
                       : baselineComparison.band === 'worse'
@@ -161,7 +161,7 @@ export function TechnicalDetailsDrawer({
                 </div>
               </dl>
 
-              <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
+              <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
                 {t.aqiScaleHint}. {t.baselineIndiaNote}
               </p>
             </div>

@@ -19,7 +19,7 @@ import type {
 } from './api/types';
 import { AdvisoryCard } from './components/AdvisoryCard';
 import { BottomTabs, type AppTab } from './components/BottomTabs';
-import { DemoPreviewBar } from './components/DemoPreviewBar';
+import { DemoActiveBanner, DemoPreviewBar } from './components/DemoPreviewBar';
 import { EnvironmentDepthCard } from './components/EnvironmentDepthCard';
 import { FamilyPanel, type FamilyLink } from './components/FamilyPanel';
 import { GroundTruthCheck } from './components/GroundTruthCheck';
@@ -466,14 +466,15 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
 
             {displayedEnv ? (
               <>
-                <DemoPreviewBar
-                  scenario={demoScenario}
-                  t={t}
-                  onChange={next => {
-                    setDemoScenario(next);
-                    setNowMs(Date.now());
-                  }}
-                />
+                {demoScenario !== 'live' ? (
+                  <DemoActiveBanner
+                    t={t}
+                    onExit={() => {
+                      setDemoScenario('live');
+                      setNowMs(Date.now());
+                    }}
+                  />
+                ) : null}
 
                 {weatherStale || airStale ? (
                   <div
@@ -558,6 +559,15 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
 
                 <GroundTruthCheck timeZone={preferences.timeZone} language={language} t={t} />
 
+                <DemoPreviewBar
+                  scenario={demoScenario}
+                  t={t}
+                  onChange={next => {
+                    setDemoScenario(next);
+                    setNowMs(Date.now());
+                  }}
+                />
+
                 <TechnicalDetailsDrawer
                   snapshot={displayedEnv.snapshot}
                   current={displayedEnv.current}
@@ -569,16 +579,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                   nowMs={displayedNowMs}
                 />
               </>
-            ) : (
-              <DemoPreviewBar
-                scenario={demoScenario}
-                t={t}
-                onChange={next => {
-                  setDemoScenario(next);
-                  setNowMs(Date.now());
-                }}
-              />
-            )}
+            ) : null}
 
             {selectedLocation ? (
               <PreferencesPanel

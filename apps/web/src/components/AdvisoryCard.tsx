@@ -328,35 +328,7 @@ export function AdvisoryCard({
         </div>
       </div>
 
-      {cues.length > 0 ? (
-        <div className="mt-3.5 flex flex-wrap gap-2">
-          {cues.map(cue => {
-            const { label, Icon } = getCueMeta(cue, t);
-            return (
-              <span
-                key={cue}
-                className="inline-flex items-center gap-1.5 rounded-full border border-current/15 bg-white/85 px-3 py-1.5 text-sm font-semibold text-ink"
-              >
-                <Icon className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                <span>{label}</span>
-              </span>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {heroReasons.length > 0 ? (
-        <ul className="mt-3.5 space-y-1.5 rounded-xl border border-current/15 bg-white/80 px-4 py-3 text-base font-medium text-ink">
-          {heroReasons.map((reason, idx) => (
-            <li key={`${reason.code}-${idx}`} className="flex items-start gap-2.5">
-              <span aria-hidden="true" className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-current" />
-              <span>{describeReason(reason, language)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {/* Spoken guidance card: plays Polly audioUrl or live browser speech synthesis */}
+      {/* Spoken guidance card sits right under headline so Listen CTA is visible immediately on mobile */}
       <div className="mt-4 rounded-xl border border-current/15 bg-surface p-4 text-ink">
         <div className="flex items-center gap-2 text-base font-bold text-ink">
           <Volume2 className="h-5 w-5 text-brand" aria-hidden="true" />
@@ -467,6 +439,34 @@ export function AdvisoryCard({
           </p>
         ) : null}
       </div>
+
+      {cues.length > 0 ? (
+        <div className="mt-3.5 flex flex-wrap gap-2">
+          {cues.map(cue => {
+            const { label, Icon } = getCueMeta(cue, t);
+            return (
+              <span
+                key={cue}
+                className="inline-flex items-center gap-1.5 rounded-full border border-current/15 bg-white/85 px-3 py-1.5 text-sm font-semibold text-ink"
+              >
+                <Icon className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                <span>{label}</span>
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {heroReasons.length > 0 ? (
+        <ul className="mt-3.5 space-y-1.5 rounded-xl border border-current/15 bg-white/80 px-4 py-3 text-base font-medium text-ink">
+          {heroReasons.map((reason, idx) => (
+            <li key={`${reason.code}-${idx}`} className="flex items-start gap-2.5">
+              <span aria-hidden="true" className="mt-2.5 h-2 w-2 shrink-0 rounded-full bg-current" />
+              <span>{describeReason(reason, language)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <p className="mt-3.5 text-sm font-medium leading-relaxed text-current/85">
         {t.advisoryDisclaimer}

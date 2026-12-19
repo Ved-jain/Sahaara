@@ -1,6 +1,30 @@
-import { Sparkles, RotateCcw } from 'lucide-react';
+import { RotateCcw, Sparkles } from 'lucide-react';
 import type { DemoScenarioId } from '../data/demoScenarios';
 import type { Translations } from '../i18n/translations';
+
+interface DemoActiveBannerProps {
+  t: Translations;
+  onExit: () => void;
+}
+
+export function DemoActiveBanner({ t, onExit }: DemoActiveBannerProps) {
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-caution-border bg-sun-soft px-3.5 py-2.5 text-sm font-semibold text-caution-ink"
+    >
+      <span>{t.demoActiveBanner}</span>
+      <button
+        type="button"
+        onClick={onExit}
+        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-surface px-3 font-bold text-brand hover:bg-brand-soft"
+      >
+        <RotateCcw className="h-4 w-4" aria-hidden="true" />
+        <span>{t.demoExitButton}</span>
+      </button>
+    </div>
+  );
+}
 
 interface DemoPreviewBarProps {
   scenario: DemoScenarioId;
@@ -47,23 +71,6 @@ export function DemoPreviewBar({ scenario, t, onChange }: DemoPreviewBarProps) {
           })}
         </div>
       </div>
-
-      {scenario !== 'live' ? (
-        <div
-          role="status"
-          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-caution-border bg-sun-soft px-3.5 py-2.5 text-sm font-semibold text-caution-ink"
-        >
-          <span>{t.demoActiveBanner}</span>
-          <button
-            type="button"
-            onClick={() => onChange('live')}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-surface px-3 font-bold text-brand hover:bg-brand-soft"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            <span>{t.demoExitButton}</span>
-          </button>
-        </div>
-      ) : null}
     </section>
   );
 }

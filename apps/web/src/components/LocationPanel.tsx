@@ -105,18 +105,17 @@ export function LocationPanel({
   return (
     <section aria-label={t.locationSectionLabel} className="space-y-3">
       {selectedLocation ? (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border bg-surface px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3.5 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"
               aria-hidden="true"
             >
               <MapPin className="h-5 w-5" strokeWidth={2.2} />
             </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink-muted">{t.locationSectionLabel}</p>
-              <p className="break-words text-lg font-bold leading-snug text-ink">{displayName}</p>
-            </div>
+            <p className="min-w-0 break-words text-lg font-bold leading-snug text-ink">
+              {displayName}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -280,7 +279,7 @@ export function LocationPanel({
 
                 <button
                   type="submit"
-                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-brand bg-brand-soft px-4 text-base font-bold text-brand hover:bg-[#D5E6F5]"
+                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-brand bg-brand-soft px-4 text-base font-bold text-brand hover:bg-[#CFE6DD]"
                 >
                   {t.applyCoordinates}
                 </button>
