@@ -125,3 +125,18 @@ Frontend and integration.
 - **Frontend hosting & CORS**: Hosting URL is not yet deployed; once deployed, pass its exact HTTPS origin to Saket’s SAM stack (`FrontendOrigin`).
 - **Physical phone & interactive Chrome DevTools**: Interactive Chrome DevTools check failed to connect (`DevToolsActivePort` missing; `chrome://inspect/#remote-debugging` not enabled). End-to-end physical-phone verification (including mobile Safari/Android audio playback) and fluent Hindi copy review remain pending deployment.
 - **Pull request tooling**: `gh` CLI is not installed in this environment; verify remote push permissions or open the PR on GitHub from branch `feat/web-companion` against `main`.
+
+### Day 2+ — Elder-First 3-Tab Frontend Refactor (`feat/elder-first-ui`)
+- **Restructured layout into 3 mobile tabs (`Today / आज`, `My Walk / मेरी सैर`, `Family / परिवार`)** via `BottomTabs.tsx` (`min-h-[54px]` tap targets, `aria-current="page"`).
+- **Cleaned main `Today` screen for older adults**:
+  - Removed technical location clutter (`Forecast grid: cellKey`) from `LocationPanel.tsx`.
+  - Replaced technical metrics tile grid with `EnvironmentDepthCard.tsx` showing plain-language **Fog & how far you can see** and **Air quality & breathing** depth meanings, 3-step equal-height visual meters, single-line 14-day local AQI baseline context, and a non-overlapping Temperature + Humidity row (`whitespace-nowrap` / full-width comfort tip).
+  - Simplified `HourlyOutlook.tsx` to `Time`, `Temp`, and plain action badge (`Walk now / Be careful / Wait / Dark`).
+  - Moved `Sky`, `Wind`, `Dew point`, `PM2.5`, full 4-metric 14-day baseline stats, extra reason codes, and `FreshnessAndSources` into collapsed-by-default `TechnicalDetailsDrawer.tsx`.
+- **Streamlined `My Walk` and `Family` workflows**:
+  - Added one-tap GPS `"Save where I am as my park"` setup and `100 m / 150 m / 300 m` zone radius chips in `WalkingZone.tsx`, tucking manual coordinates and the practice walk simulator into a collapsed drawer (`toolsOpen`).
+  - Separated walker sharing vs family dashboard into two explicit role cards in `FamilyPanel.tsx`, added explicit `id`/`name` form attributes (eliminating browser autofill warnings), and translated historical archive sources + fog depth hints in `HistoricalReplayPanel.tsx`.
+- **Verification**:
+  - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `28/28` Vitest tests across 5 files including updated `walk.test.tsx` and `app.test.tsx`, `esbuild` + `vite build`) exited with `0`.
+  - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across Hindi and English (`Today`, `My Walk`, `Family`, expanded/collapsed drawers) with `0` app console errors, `0` autofill warnings, and `0` 4xx/5xx API errors.
+  - Known limits: AWS Polly audio returns `status: "unavailable"` locally without AWS deployment (text fallback renders clearly); live GPS inside headless/desktop Chrome is verified via mocked geolocation in `walk.test.tsx` (`Save where I am as my park`) and still needs physical phone GPS field testing.

@@ -20,10 +20,35 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+test('saves walking park in one tap via GPS and updates radius preset chips', () => {
+  const getCurrentPosition = vi.fn((success: PositionCallback) => {
+    success({
+      coords: { latitude: 28.613912, longitude: 77.209021, accuracy: 15 },
+    } as GeolocationPosition);
+  });
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: { getCurrentPosition, watchPosition: vi.fn() },
+  });
+
+  render(<WalkingZone language="en" />);
+  expect(screen.getByText('No walking park saved yet')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: '300 m · Large ground' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save where I am as my park' }));
+
+  expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Your walking park is ready (300 m circle)')).toBeInTheDocument();
+
+  localStorage.clear();
+});
+
 test('simulation ignores GPS jitter and confirms exactly one departure before returning', () => {
   const watchPosition = vi.fn();
   Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition } });
   render(<WalkingZone language="en" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manual coordinates & practice walk' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start simulated walk' }));
   const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next simulated GPS sample' }));
   expect(screen.getByText('Simulated walk')).toBeInTheDocument();
@@ -65,6 +90,7 @@ test('live walk saves zone, uses GPS after consent, pauses when hidden, and clea
   Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
   const { unmount } = render(<WalkingZone language="en" />);
   expect(watchPosition).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Manual coordinates & practice walk' }));
   fireEvent.change(screen.getByLabelText('Zone latitude'), { target: { value: '28.6' } });
   fireEvent.change(screen.getByLabelText('Zone longitude'), { target: { value: '77.2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
@@ -105,6 +131,7 @@ test('a confirmed simulated exit requests one Hindi device utterance', () => {
   vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
   vi.stubGlobal('speechSynthesis', { getVoices: () => [voice], speak, cancel: vi.fn() });
   render(<WalkingZone language="hi" />);
+  fireEvent.click(screen.getByRole('button', { name: 'अभ्यास सैर और हाथ से निर्देशांक भरें' }));
   fireEvent.click(screen.getByRole('button', { name: 'अभ्यास सैर शुरू करें' }));
   const next = () => fireEvent.click(screen.getByRole('button', { name: 'अगला अभ्यास GPS बिंदु' }));
   for (let index = 0; index < 6; index++) next();

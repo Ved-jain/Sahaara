@@ -146,14 +146,14 @@ describe('Sahaara App', () => {
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     // First-run location picker appears in Hindi by default
-    expect(await screen.findByText('अपना सैर क्षेत्र चुनें')).toBeInTheDocument();
+    expect(await screen.findByText('अपना शहर या इलाका चुनें')).toBeInTheDocument();
 
     // Tap New Delhi preset
     await user.click(screen.getByRole('button', { name: /नई दिल्ली/i }));
 
     // Advisory, walking window, readings, and Hindi audio appear
     expect(await screen.findByText('अभी सैर पर जाएं')).toBeInTheDocument();
-    expect(screen.getByText('सैर के लिए बेहतर समय')).toBeInTheDocument();
+    expect(screen.getByText('आज सैर का बेहतर समय')).toBeInTheDocument();
     expect(screen.getByText('2.5 किमी')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
     expect(screen.getByText('16 °C')).toBeInTheDocument();
@@ -174,6 +174,7 @@ describe('Sahaara App', () => {
   });
 
   it('preserves valid zeroes across temperature, visibility, AQI, and humidity', async () => {
+    const user = userEvent.setup();
     const env = makeEnvironment({
       current: {
         validAt: new Date().toISOString(),
@@ -208,17 +209,18 @@ describe('Sahaara App', () => {
     expect(await screen.findByText('0 m')).toBeInTheDocument();
     expect(screen.getByText('0 °C')).toBeInTheDocument();
     expect(screen.getByText('0 %')).toBeInTheDocument();
-    expect(screen.getByText('0 km/h')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.getByText('Wait for later')).toBeInTheDocument();
     expect(screen.getByText(/Walk after 10:00 am/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /View data sources & technical details/i }));
+    expect(screen.getByText('0 km/h')).toBeInTheDocument();
   });
 
   it.each<[AdvisoryStatus, string]>([
     ['favourable', 'Walk now'],
     ['caution', 'Be careful'],
     ['consider_later', 'Wait for later'],
-    ['uncertain', 'Wait — data incomplete'],
+    ['uncertain', 'Wait — check outside first'],
   ])('renders %s advisory state with plain language and no safety guarantee', async (status, headline) => {
     const env = makeEnvironment({
       advisory: {
@@ -290,7 +292,7 @@ describe('Sahaara App', () => {
 
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
-    expect(await screen.findByText('No favourable window found in your hours')).toBeInTheDocument();
+    expect(await screen.findByText('No completely clear window in your chosen hours')).toBeInTheDocument();
     expect(screen.getByText(/One or more sources are over 90 minutes old/i)).toBeInTheDocument();
     expect(screen.getByText(/Only one environmental source responded/i)).toBeInTheDocument();
     // Voice text remains visible and no broken play button appears when audioUrl is null
@@ -373,6 +375,7 @@ describe('Sahaara App', () => {
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     expect(await screen.findByText('Voice failed transiently')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /View data sources & technical details/i }));
     expect(screen.getAllByText('Fresh')).toHaveLength(2);
 
     failVoice = false;
@@ -462,10 +465,10 @@ describe('Sahaara App', () => {
 
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
-    expect(await screen.findByText('Next hours outlook')).toBeInTheDocument();
+    expect(await screen.findByText('Next hours ahead')).toBeInTheDocument();
     expect(screen.getByText('14 °C')).toBeInTheDocument();
     expect(screen.getByText('18 °C')).toBeInTheDocument();
-    expect(screen.getByText('Suggested')).toBeInTheDocument();
+    expect(screen.getByText('Best')).toBeInTheDocument();
   });
 
   it('displays 14-day local AQI comparison and clearest daylight hour under NO_FAVOURABLE_WINDOW', async () => {
@@ -558,17 +561,22 @@ describe('Sahaara App', () => {
       environment: env,
     });
 
+    const user = userEvent.setup();
     render(<App apiClient={client} fetchBaseline={async () => baseline} />);
 
-    expect(await screen.findByText('Today vs 14-day local AQI average')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/47 points cleaner than 14-day average/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Cleaner option later/i)).toBeInTheDocument();
+    expect(screen.getByText(/126 US AQI/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /View data sources & technical details/i }));
+    expect(await screen.findByText('14-day local AQI baseline')).toBeInTheDocument();
     expect(screen.getByText('Cleaner than usual')).toBeInTheDocument();
-    expect(screen.getByText(/47 points below 14-day average/i)).toBeInTheDocument();
     expect(screen.getByText('185')).toBeInTheDocument();
     expect(screen.getByText('192')).toBeInTheDocument();
     expect(screen.getByText('155')).toBeInTheDocument();
     expect(screen.getByText('120–265')).toBeInTheDocument();
-    expect(screen.getByText(/clearest daylight hour ahead/i)).toBeInTheDocument();
-    expect(screen.getByText(/126 US AQI/i)).toBeInTheDocument();
   });
 
   it('validates and saves walking preferences including comfort temperature range', async () => {
@@ -616,5 +624,25 @@ describe('Sahaara App', () => {
     expect(
       await screen.findByText('Preferences saved and forecast updated.'),
     ).toBeInTheDocument();
+  });
+
+  it('switches cleanly across Today, My Walk, and Family bottom tabs', async () => {
+    const user = userEvent.setup();
+    const client = createMockClient({
+      initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+    });
+
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'My Walk' }));
+    expect(await screen.findByRole('button', { name: 'Save where I am as my park' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Family' }));
+    expect(await screen.findByRole('button', { name: 'Manage sharing' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Family dashboard' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
   });
 });
