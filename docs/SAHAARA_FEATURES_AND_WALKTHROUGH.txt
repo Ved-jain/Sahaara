@@ -1,0 +1,104 @@
+SAHAARA (सहारा) — COMPLETE APP WALKTHROUGH & FEATURES GUIDE
+===========================================================
+
+1. WHAT SAHAARA IS
+------------------
+Sahaara is a winter morning walking companion for older adults. It checks live fog visibility, air quality (US AQI), and temperature, gives one clear decision ("Walk now", "Be careful", "Wait for later", or "Wait — check outside first"), explains practical precautions (jacket, mask, park choice), and speaks everything aloud in a loved one's cloned voice ("Apnapan") or Hindi/English AI voice.
+
+What Sahaara intentionally does NOT do:
+- No ML fog prediction claims, no medical or emergency diagnosis, and no silent background GPS tracking.
+
+Live URLs:
+- Web App (AWS Amplify): https://main.d21u6a5uaow4az.amplifyapp.com/
+- Backend API (AWS API Gateway + Lambda, ap-south-1): https://35tnfaw134.execute-api.ap-south-1.amazonaws.com/v1
+
+
+2. SCREEN-BY-SCREEN APP WALKTHROUGH
+-----------------------------------
+
+[HEADER & LANGUAGE SWITCH]
+- Clean high-contrast desktop and mobile layout.
+- Top-right toggle switches the entire app and spoken voice between English and natural everyday Hinglish-Hindi (Devanagari).
+- Top navigation bar has 4 tabs: Today | My Walk | Family | Settings.
+
+[TAB 1: TODAY]
+1) Location Bar:
+   - Shows the current city/area (auto-detected via GPS + reverse geocoding, or picked from Indian city presets, Delhi colonies, or manual coordinates).
+   - "Refresh" button forces a fresh Open-Meteo fetch (?refresh=1). Live data also auto-syncs every 2 minutes.
+
+2) Weather Photo & Main Advisory Card (Left Column):
+   - Dynamic weather photo matches real-time conditions (clear, fog, hazy polluted air, or evening/night) with current temperature.
+   - Displays one primary status badge and clear action headline (Walk now / Be careful / Wait for later / Check outside first).
+   - Live metrics strip shows US AQI, visibility distance, wind speed, and live reading timestamp.
+   - Direct elder precautions appear automatically from real readings:
+     * Cold (< 10 C / < 17 C) -> wear warm jacket, cap, muffler, or sweater.
+     * Polluted air (US AQI > 100) -> wear a mask outdoors.
+     * Fog (< 1,000 m visibility) -> avoid open main roads and use inner colony parks.
+   - Spoken Guidance Box:
+     * Shows the exact spoken message on screen.
+     * Plays in the connected Apnapan cloned loved-one voice when active (badge: "Apnapan · <Name>", button: "Listen in <Name>'s voice").
+     * Otherwise plays Amazon Polly neural Hindi/English audio ("Listen to advisory") with a clear link to connect an Apnapan voice in Family.
+
+3) Best Time & Delhi Colony Walking Spots (Right Column):
+   - Shows the best daylight walking window in the user's timezone (or suggests a gentle 15-minute indoor walk plus the cleanest upcoming relative hour when no full window exists).
+   - Lists safer nearby Delhi colony walking spots (e.g. Chanakyapuri / Nehru Park, Vasant Vihar / Ridge, Lodhi Colony) with 1-tap switching.
+
+4) Expandable "More weather details & hourly view":
+   - Fog depth & air quality visual 3-step scales.
+   - 14-day local Open-Meteo US AQI baseline comparison (explaining India's typical 120-150+ winter baseline vs prototype rule v1).
+   - Dew-point ground-fog alert when temperature minus dew point <= 2.5 C in calm humid air.
+   - Next 6 upcoming hours outlook, local "Outside your gate" ground-truth log, and technical data sources/timestamps.
+
+
+[TAB 2: MY WALK]
+1) One-Tap Walking Zone Setup:
+   - "Save where I am as my park" sets your current GPS position with 100 m, 150 m, or 300 m radius presets.
+   - Optional "Share walk status with family" selector (stays strictly private by default).
+
+2) Live Foreground Walk & Safety Monitors:
+   - Foreground-only GPS watch with screen wake lock (pauses automatically if the tab is hidden; clears on end).
+   - Boundary Geofence: filters GPS jitter and plays a Hindi/English voice alert if the walker steps outside the saved park circle.
+   - Road Watch (OpenStreetMap Overpass + roadRisk engine):
+     * Detects proximity (<= 18 m) to vehicular roads.
+     * Ignores brief crossings (< 45s), then raises a visual + voice alert after sustained road walking both in fog (fog_and_road) and along busy main roads in clear air (prolonged_road), pointing to the nearest safe park.
+   - "Still on a bench?" Stationary Rest Check (benchCheck engine):
+     * If GPS stays within ~25 m for 8 minutes, prompts gently ("Still on a bench?") with a spoken check-in.
+     * Tapping "I'm okay, just resting" pauses alerts for 10 minutes; walking again resumes monitoring automatically.
+     * Going unanswered for 2 minutes moves to an "Unanswered bench rest check" family nudge.
+   - Safe Return Streak: logs completed walks locally and displays weekly walk count.
+   - Compact "Demo:" pills during an active walk and a collapsed "Manual coordinates & practice walk" drawer let you simulate GPS exit, road-in-fog/road-walk alerts, and the bench rest flow anytime.
+
+3) Historical Weather Replay:
+   - Replays 48 real Delhi airport (VIDP) weather observations from December 24, 2025 UTC (Iowa Environmental Mesonet archive).
+
+
+[TAB 3: FAMILY]
+1) Apnapan — Loved One's Voice:
+   - Choose relationship (Grandchild, Son, Daughter, Family) and name.
+   - Record up to 90s on mic or upload any audio clip (automatically normalized to <= 18s 16 kHz mono WAV).
+   - Clones the voice via the backend and generates a 6-character Share Code (stored in DynamoDB + S3) so another device can connect that voice in one tap ("Have a voice share code from family?").
+   - Pre-builds a 9-clip Permanent Voice Pack cached in S3 and browser IndexedDB so weather and safety alerts continue playing in the cloned voice offline or if the GPU cloner is offline.
+   - Onboarding box auto-collapses into an "Apnapan voice is ready" summary card once configured.
+
+2) Family Sharing (Consent-First DynamoDB Pairing):
+   - "Manage sharing" (for the walker): generates a one-time 10-minute pairing code and lets the walker approve status sharing and departure alerts as separate opt-in checkboxes, or revoke access at any time.
+   - "Family dashboard" (for relatives): claims a pairing code to view live walk state (Active / Paused / Location uncertain / Completed), last update time, and optional Telegram alert status.
+
+
+[TAB 4: SETTINGS]
+- Manage or replace Apnapan audio, re-clone, test cloned voice, view Share Code, or build/preview the 9-clip Permanent Voice Pack.
+- "Demo morning view": switch between Live weather, 6:30 AM Dense fog, and 10:00 AM Clear sun presets.
+- "Walking preferences": edit earliest start time, latest end time, walk duration, timezone, and optional comfortable temperature range (saved with optimistic locking in DynamoDB).
+
+
+3. BACKEND & AWS ARCHITECTURE
+------------------------------
+- Frontend: React 19, TypeScript, Vite 7, Tailwind CSS v4, hosted on AWS Amplify.
+- API & Logic: Node 24 Lambda behind API Gateway HTTP API (ap-south-1) with per-route throttling and CORS.
+- Storage:
+  * DynamoDB (StateTable): Bearer device tokens (24h TTL), user preferences, cached Open-Meteo cells, transactional family pairing & walk sessions, and Apnapan share codes/grants.
+  * S3 (AudioBucket): Cached Amazon Polly Hindi/English MP3s and permanent Apnapan cloned WAVs served via 5-minute presigned URLs.
+- Voice Synthesis:
+  * Custom Cloning: Chatterbox-Multilingual CUDA server (connected via Cloudflare tunnel over HTTPS) with single-pass <= 200-char guidance synthesis.
+  * Fallback Hierarchy: S3/IndexedDB Voice Pack -> Amazon Polly (Kajal/Aditi) -> Browser SpeechSynthesis -> Web Audio chime.
+- Scheduled Updates: EventBridge hourly trigger running RefreshFunction Lambda.
