@@ -11,27 +11,27 @@ import type { ApnapanVoiceService } from './elevenlabs.js';
 
 const advisoryText = {
   favourable: {
-    hi: 'सैर के लिए मौसम और हवा का अनुमान अनुकूल है। बाहर जाने से पहले आसपास की स्थिति देखें।',
+    hi: 'अभी कोहरा साफ़ है और हवा ठीक है। आप वॉक के लिए निकल सकते हैं, बस आसपास ध्यान रखें।',
     en: 'The forecast looks more favourable for walking. Check conditions around you before heading out.',
   },
   caution: {
-    hi: 'सैर से पहले मौसम और हवा की जानकारी ध्यान से देखें।',
+    hi: 'बाहर हल्की धुंध या ठंड हो सकती है। थोड़ा संभलकर वॉक करें और थकान लगे तो रुक जाएं।',
     en: 'Review the forecast conditions before deciding when to walk.',
   },
   consider_later: {
-    hi: 'अभी सैर के लिए हालात कम अनुकूल रहने का अनुमान है। आप चाहें तो बाद में सैर की योजना बना सकते हैं।',
+    hi: 'अभी कोहरा या हवा का प्रदूषण ज़्यादा है। थोड़ा रुककर बाद में वॉक पर जाना बेहतर रहेगा।',
     en: 'Forecast conditions may be less favourable now. Consider planning your walk for later.',
   },
   uncertain: {
-    hi: 'सैर की सलाह देने के लिए मौसम या हवा की पूरी जानकारी उपलब्ध नहीं है।',
+    hi: 'मौसम या AQI का पूरा ताज़ा डेटा नहीं मिला है। बाहर का हाल देखकर ही वॉक पर जाएं।',
     en: 'Some forecast information is unavailable, so we cannot suggest conditions are favourable.',
   },
   zone_exit: {
-    hi: 'आप अपने चुने हुए सैर के क्षेत्र से बाहर हैं। कृपया आसपास ध्यान दें।',
+    hi: 'आप अपने चुने हुए पार्क ज़ोन से बाहर आ गए हैं। कृपया आसपास ध्यान दें।',
     en: 'You are outside your chosen walking area. Please check your surroundings.',
   },
   zone_uncertain: {
-    hi: 'स्थान की जानकारी अभी स्पष्ट नहीं है।',
+    hi: 'अभी GPS लोकेशन साफ़ नहीं मिल रही है।',
     en: 'Location information is unclear right now.',
   },
 };
