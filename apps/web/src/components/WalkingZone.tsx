@@ -328,31 +328,59 @@ export function WalkingZone({
         }
       }
 
-      const speech = window.speechSynthesis;
-      const voice = speech
-        ?.getVoices()
-        .find(v => v.lang.toLowerCase().split('-')[0] === language && v.localService);
-      if (!voice || typeof SpeechSynthesisUtterance === 'undefined') {
-        setAudioError(true);
+      const speech = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+      if (speech && typeof SpeechSynthesisUtterance !== 'undefined') {
+        const voices = speech.getVoices();
+        const voice =
+          voices.find(v => v.lang.toLowerCase().split('-')[0] === language && v.localService) ??
+          voices.find(v => v.lang.toLowerCase().split('-')[0] === language);
+        if (utterance.current) speech.cancel();
+        const line = new SpeechSynthesisUtterance(fallbackMessage);
+        utterance.current = line;
+        if (voice) {
+          line.voice = voice;
+          line.lang = voice.lang;
+        } else {
+          line.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
+        }
+        line.rate = 0.9;
+        line.onerror = event => {
+          if (utterance.current === line) {
+            utterance.current = null;
+            if (event.error !== 'interrupted' && event.error !== 'canceled') setAudioError(true);
+          }
+        };
+        line.onend = () => {
+          if (utterance.current === line) utterance.current = null;
+        };
+        setAudioError(false);
+        speech.speak(line);
         return;
       }
-      if (utterance.current) speech.cancel();
-      const line = new SpeechSynthesisUtterance(fallbackMessage);
-      utterance.current = line;
-      line.voice = voice;
-      line.lang = voice.lang;
-      line.rate = 0.9;
-      line.onerror = event => {
-        if (utterance.current === line) {
-          utterance.current = null;
-          if (event.error !== 'interrupted' && event.error !== 'canceled') setAudioError(true);
+
+      // Gentle Web Audio chime if SpeechSynthesis is unavailable on the browser.
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(clipKey === 'bench_check' ? 523.25 : 659.25, ctx.currentTime);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.45);
+          osc.onended = () => void ctx.close().catch(() => undefined);
+          setAudioError(false);
+          return;
         }
-      };
-      line.onend = () => {
-        if (utterance.current === line) utterance.current = null;
-      };
-      setAudioError(false);
-      speech.speak(line);
+      } catch {
+        // Fall through to visible on-screen notice.
+      }
+      setAudioError(true);
     },
     [apnapan?.elevenLabsVoiceId, apnapan?.speakerName, client, hi, language],
   );
@@ -872,22 +900,6 @@ export function WalkingZone({
                   {t.next}
                 </button>
               ) : null}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  className={secondary}
-                  onClick={simulateRoadWalkAlertNow}
-                >
-                  {hi ? 'सड़क चेतावनी टेस्ट करें' : 'Test road walk alert'}
-                </button>
-                <button
-                  type="button"
-                  className={secondary}
-                  onClick={simulateBenchRestPrompt}
-                >
-                  {hi ? '"बेंच पर रुके?" टेस्ट करें' : 'Test "Still on bench?"'}
-                </button>
-              </div>
               <button
                 className={primary}
                 type="button"
@@ -906,6 +918,23 @@ export function WalkingZone({
                 <Square className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>{t.end}</span>
               </button>
+              <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5 text-xs text-ink-muted">
+                <span>{hi ? 'डेमो:' : 'Demo:'}</span>
+                <button
+                  type="button"
+                  className="rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                  onClick={simulateRoadWalkAlertNow}
+                >
+                  {hi ? 'सड़क चेतावनी टेस्ट करें' : 'Test road walk alert'}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                  onClick={simulateBenchRestPrompt}
+                >
+                  {hi ? '"बेंच पर रुके?" टेस्ट करें' : 'Test "Still on bench?"'}
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
