@@ -122,6 +122,20 @@ function createMockClient(config: {
         expiresAt: new Date(Date.now() + 300_000).toISOString(),
       };
     }),
+    getApnapanStatus: vi.fn(async () => ({
+      configured: true,
+      canClone: true,
+      tier: 'starter',
+      voices: [{ voiceId: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah', category: 'premade' }],
+    })),
+    cloneApnapanVoice: vi.fn(async (_sample: Blob, speakerName: string) => ({
+      voiceId: 'voice_clone_mock_1',
+      speakerName,
+    })),
+    speakApnapan: vi.fn(async () => ({
+      audioBase64: btoa('ID3-mock-audio'),
+      contentType: 'audio/mpeg',
+    })),
   };
 
   return client;
@@ -146,17 +160,17 @@ describe('Sahaara App', () => {
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     // First-run location picker appears in Hindi by default
-    expect(await screen.findByText('अपना सैर क्षेत्र चुनें')).toBeInTheDocument();
+    expect(await screen.findByText('अपना शहर या इलाका चुनें')).toBeInTheDocument();
 
     // Tap New Delhi preset
     await user.click(screen.getByRole('button', { name: /नई दिल्ली/i }));
 
-    // Advisory, walking window, readings, and Hindi audio appear
+    // Advisory, walking window, and Hindi audio appear cleanly without raw metric clutter
     expect(await screen.findByText('अभी सैर पर जाएं')).toBeInTheDocument();
-    expect(screen.getByText('सैर के लिए बेहतर समय')).toBeInTheDocument();
+    expect(screen.getByText('आज सैर का बेहतर समय')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /अधिक मौसम डेटा/i }));
     expect(screen.getByText('2.5 किमी')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
-    expect(screen.getByText('16 °C')).toBeInTheDocument();
     expect(screen.getByText('58 %')).toBeInTheDocument();
 
     const listenBtn = await screen.findByRole('button', { name: /सलाह सुनें/i });
@@ -174,6 +188,7 @@ describe('Sahaara App', () => {
   });
 
   it('preserves valid zeroes across temperature, visibility, AQI, and humidity', async () => {
+    const user = userEvent.setup();
     const env = makeEnvironment({
       current: {
         validAt: new Date().toISOString(),
@@ -205,20 +220,22 @@ describe('Sahaara App', () => {
 
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
-    expect(await screen.findByText('0 m')).toBeInTheDocument();
-    expect(screen.getByText('0 °C')).toBeInTheDocument();
-    expect(screen.getByText('0 %')).toBeInTheDocument();
-    expect(screen.getByText('0 km/h')).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.getByText('Wait for later')).toBeInTheDocument();
+    expect(await screen.findByText('Wait for later')).toBeInTheDocument();
     expect(screen.getByText(/Walk after 10:00 am/i)).toBeInTheDocument();
+    expect(screen.getByText(/wear a warm jacket, cap, and muffler/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /More weather details/i }));
+    expect(screen.getByText('0 m')).toBeInTheDocument();
+    expect(screen.getByText('0 %')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /View data sources & technical details/i }));
+    expect(screen.getByText('0 km/h')).toBeInTheDocument();
   });
 
   it.each<[AdvisoryStatus, string]>([
     ['favourable', 'Walk now'],
     ['caution', 'Be careful'],
     ['consider_later', 'Wait for later'],
-    ['uncertain', 'Wait — data incomplete'],
+    ['uncertain', 'Wait — check outside first'],
   ])('renders %s advisory state with plain language and no safety guarantee', async (status, headline) => {
     const env = makeEnvironment({
       advisory: {
@@ -290,7 +307,7 @@ describe('Sahaara App', () => {
 
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
-    expect(await screen.findByText('No favourable window found in your hours')).toBeInTheDocument();
+    expect(await screen.findByText('No completely clear window in your chosen hours')).toBeInTheDocument();
     expect(screen.getByText(/One or more sources are over 90 minutes old/i)).toBeInTheDocument();
     expect(screen.getByText(/Only one environmental source responded/i)).toBeInTheDocument();
     // Voice text remains visible and no broken play button appears when audioUrl is null
@@ -373,6 +390,8 @@ describe('Sahaara App', () => {
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     expect(await screen.findByText('Voice failed transiently')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /More weather details/i }));
+    await user.click(screen.getByRole('button', { name: /View data sources & technical details/i }));
     expect(screen.getAllByText('Fresh')).toHaveLength(2);
 
     failVoice = false;
@@ -460,12 +479,15 @@ describe('Sahaara App', () => {
       environment: env,
     });
 
+    const user = userEvent.setup();
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
-    expect(await screen.findByText('Next hours outlook')).toBeInTheDocument();
+    expect(await screen.findByText('Wait for later')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /More weather details/i }));
+    expect(await screen.findByText('Next hours ahead')).toBeInTheDocument();
     expect(screen.getByText('14 °C')).toBeInTheDocument();
     expect(screen.getByText('18 °C')).toBeInTheDocument();
-    expect(screen.getByText('Suggested')).toBeInTheDocument();
+    expect(screen.getByText('Best')).toBeInTheDocument();
   });
 
   it('displays 14-day local AQI comparison and clearest daylight hour under NO_FAVOURABLE_WINDOW', async () => {
@@ -558,17 +580,24 @@ describe('Sahaara App', () => {
       environment: env,
     });
 
+    const user = userEvent.setup();
     render(<App apiClient={client} fetchBaseline={async () => baseline} />);
 
-    expect(await screen.findByText('Today vs 14-day local AQI average')).toBeInTheDocument();
+    expect(await screen.findByText(/15-minute walk inside your home/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cleaner option later/i)).toBeInTheDocument();
+    expect(screen.getByText(/126 US AQI/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /More weather details/i }));
+    expect(
+      await screen.findByText(/47 points cleaner than 14-day average/i),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /View data sources & technical details/i }));
+    expect(await screen.findByText('14-day local AQI baseline')).toBeInTheDocument();
     expect(screen.getByText('Cleaner than usual')).toBeInTheDocument();
-    expect(screen.getByText(/47 points below 14-day average/i)).toBeInTheDocument();
     expect(screen.getByText('185')).toBeInTheDocument();
     expect(screen.getByText('192')).toBeInTheDocument();
     expect(screen.getByText('155')).toBeInTheDocument();
     expect(screen.getByText('120–265')).toBeInTheDocument();
-    expect(screen.getByText(/clearest daylight hour ahead/i)).toBeInTheDocument();
-    expect(screen.getByText(/126 US AQI/i)).toBeInTheDocument();
   });
 
   it('validates and saves walking preferences including comfort temperature range', async () => {
@@ -580,7 +609,7 @@ describe('Sahaara App', () => {
     render(<App apiClient={client} fetchBaseline={async () => null} />);
 
     await screen.findByText('Walk now');
-    await user.click(screen.getByRole('button', { name: /Customize walking hours/i }));
+    await user.click(screen.getByRole('button', { name: /Change walking hours/i }));
 
     const startInput = screen.getByLabelText('Earliest start');
     const endInput = screen.getByLabelText('Latest end');
@@ -616,5 +645,231 @@ describe('Sahaara App', () => {
     expect(
       await screen.findByText('Preferences saved and forecast updated.'),
     ).toBeInTheDocument();
+  });
+
+  it('switches across Today, My Walk, Family, and Settings tabs with auto-vanish Apnapan onboarding', async () => {
+    const user = userEvent.setup();
+    const client = createMockClient({
+      initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+    });
+
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'My Walk' }));
+    expect(await screen.findByRole('button', { name: 'Save where I am as my park' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Family' }));
+    expect(await screen.findByText(/Apnapan — Loved One’s Voice/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Manage sharing' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Family dashboard' })).toBeInTheDocument();
+
+    const nameInput = screen.getByLabelText('Your first name');
+    await user.type(nameInput, 'Ved');
+    await user.click(screen.getByRole('button', { name: 'Save & finish setup' }));
+
+    // Recorder/onboarding vanishes once saved and moves to a concise summary + Settings link
+    expect(screen.getByText('Apnapan voice is ready')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your first name')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Change audio in Settings' }));
+    expect(await screen.findByText('Change Apnapan Audio & AI Voice')).toBeInTheDocument();
+    expect(screen.getByLabelText('Your first name')).toHaveValue('Ved');
+
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(await screen.findByRole('button', { name: /Listen in Ved’s voice/i })).toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it('switches into 6:30 AM dense fog demo from Settings and inspects details drawer', async () => {
+    const user = userEvent.setup();
+    const client = createMockClient({
+      initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+    });
+
+    render(<App apiClient={client} fetchBaseline={async () => null} />);
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: '6:30 AM · Dense fog' }));
+    expect(
+      await screen.findByText(/Simulated demo morning preview — not current live weather/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/wear a warm jacket, cap, and muffler/i)).toBeInTheDocument();
+    expect(screen.getByText(/wear a mask if stepping outdoors/i)).toBeInTheDocument();
+    expect(screen.getByText(/Walk after 9:30 am/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /More weather details/i }));
+    expect(screen.getByText('180 m')).toBeInTheDocument();
+    expect(screen.getByText(/Ground fog can thicken rapidly nearby/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Dense fog' }));
+    expect(screen.getByText(/You noted "Dense fog" at/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to live weather' }));
+    expect(await screen.findByText('Walk now')).toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it('speaks guidance aloud via device speech synthesis when Polly audioUrl is null', async () => {
+    const user = userEvent.setup();
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speak: speakMock,
+        cancel: cancelMock,
+        getVoices: () => [{ lang: 'hi-IN', localService: true }],
+      },
+    });
+
+    try {
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+        voice: async () => ({
+          status: 'unavailable',
+          text: 'Conditions look steady for a short morning walk.',
+          audioUrl: null,
+          expiresAt: null,
+        }),
+      });
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      const listenButton = await screen.findByRole('button', { name: 'Listen to advisory' });
+      await user.click(listenButton);
+
+      expect(speakMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Spoken aloud using your device voice/i)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+      delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
+    }
+  });
+
+  it('clones uploaded Apnapan sample via backend and speaks daily guidance in cloned voice without browser API keys', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-cloned'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    try {
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+      });
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Family' }));
+      expect(await screen.findByText(/Apnapan — Loved One’s Voice/i)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/ElevenLabs API Key/i)).not.toBeInTheDocument();
+
+      const nameInput = screen.getByLabelText('Your first name');
+      await user.type(nameInput, 'Ved');
+
+      const uploadInput = document.getElementById('apnapan-audio-upload-onboarding') as HTMLInputElement;
+      const sampleFile = new File(['mock-voice-data'], 'ved.webm', { type: 'audio/webm' });
+      await user.upload(uploadInput, sampleFile);
+
+      await waitFor(() => {
+        expect(client.cloneApnapanVoice).toHaveBeenCalledWith(sampleFile, 'Ved');
+      });
+      expect(await screen.findByText('Apnapan voice is ready')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Today' }));
+      const listenButton = await screen.findByRole('button', { name: /Listen in Ved’s voice/i });
+      await user.click(listenButton);
+
+      await waitFor(() => {
+        expect(client.speakApnapan).toHaveBeenCalledWith(
+          'voice_clone_mock_1',
+          expect.stringMatching(/Hello, this is Ved\./),
+          'en',
+        );
+      });
+    } finally {
+      if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
+      else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
+      if (origRevokeObjectUrl) Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectUrl);
+      else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
+      localStorage.clear();
+    }
+  });
+
+  it('uses premade ElevenLabs narrator voice cleanly when server tier is free (canClone: false)', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-narrator'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    try {
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+      });
+      client.getApnapanStatus = vi.fn(async () => ({
+        configured: true,
+        canClone: false,
+        tier: 'free',
+        voices: [{ voiceId: 'CwhRBWXzGAHq8TQ4Fs17', name: 'Roger', category: 'premade' }],
+      }));
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Family' }));
+      expect(
+        await screen.findByLabelText(/Choose AI voice for full weather forecast/i),
+      ).toBeInTheDocument();
+
+      await user.type(screen.getByLabelText('Your first name'), 'Ved');
+      await user.click(screen.getByRole('button', { name: 'Use selected AI voice' }));
+
+      expect(await screen.findByText('Apnapan voice is ready')).toBeInTheDocument();
+      expect(client.cloneApnapanVoice).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: 'Today' }));
+      await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
+
+      await waitFor(() => {
+        expect(client.speakApnapan).toHaveBeenCalledWith(
+          'CwhRBWXzGAHq8TQ4Fs17',
+          expect.stringMatching(/Hello, this is Ved\./),
+          'en',
+        );
+      });
+    } finally {
+      if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
+      else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
+      if (origRevokeObjectUrl) Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectUrl);
+      else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
+      localStorage.clear();
+    }
   });
 });

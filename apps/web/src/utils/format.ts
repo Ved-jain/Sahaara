@@ -27,9 +27,48 @@ function resolveLocale(language: Language): string {
   return language === 'hi' ? 'hi-IN' : 'en-IN';
 }
 
+function getHourAndMinute(
+  date: Date,
+  timeZone: string,
+): { hour24: number; minuteText: string; hour12: number } | null {
+  try {
+    const parts = new Intl.DateTimeFormat('en-IN', {
+      timeZone,
+      hour: 'numeric',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(date);
+    const hourVal = Number(parts.find(p => p.type === 'hour')?.value);
+    const minuteText = parts.find(p => p.type === 'minute')?.value ?? '00';
+    if (!Number.isFinite(hourVal)) return null;
+    const hour24 = hourVal % 24;
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    return { hour24, minuteText, hour12 };
+  } catch {
+    const hour24 = date.getHours();
+    return {
+      hour24,
+      minuteText: String(date.getMinutes()).padStart(2, '0'),
+      hour12: hour24 % 12 === 0 ? 12 : hour24 % 12,
+    };
+  }
+}
+
+function formatHindiTime(date: Date, timeZone: string): string {
+  const hm = getHourAndMinute(date, timeZone);
+  if (!hm) return date.toLocaleTimeString();
+  const { hour24, minuteText, hour12 } = hm;
+  let period = 'सुबह';
+  if (hour24 >= 20 || hour24 < 4) period = 'रात';
+  else if (hour24 >= 16) period = 'शाम';
+  else if (hour24 >= 12) period = 'दोपहर';
+  return `${period} ${hour12}:${minuteText}`;
+}
+
 export function formatTimeInZone(iso: string, timeZone: string, language: Language): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
+  if (language === 'hi') return formatHindiTime(date, timeZone);
   try {
     return new Intl.DateTimeFormat(resolveLocale(language), {
       timeZone,
@@ -49,6 +88,18 @@ export function formatTimeInZone(iso: string, timeZone: string, language: Langua
 export function formatDateTimeInZone(iso: string, timeZone: string, language: Language): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
+  if (language === 'hi') {
+    try {
+      const dayMonth = new Intl.DateTimeFormat('hi-IN', {
+        timeZone,
+        day: 'numeric',
+        month: 'short',
+      }).format(date);
+      return `${dayMonth}, ${formatHindiTime(date, timeZone)}`;
+    } catch {
+      return formatHindiTime(date, timeZone);
+    }
+  }
   try {
     return new Intl.DateTimeFormat(resolveLocale(language), {
       timeZone,

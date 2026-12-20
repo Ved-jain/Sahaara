@@ -11,6 +11,11 @@ export interface Translations {
   appName: string;
   appSubtitle: string;
   skipToContent: string;
+  mainTabsLabel: string;
+  tabToday: string;
+  tabWalk: string;
+  tabFamily: string;
+  tabSettings: string;
   languageSwitchLabel: string;
   hindiLabel: string;
   englishLabel: string;
@@ -32,7 +37,6 @@ export interface Translations {
   gpsUnsupportedError: string;
   gpsPermissionError: string;
   gpsUnavailableError: string;
-  gridLabel: string;
   advisorySectionLabel: string;
   advisoryDisclaimer: string;
   advisories: Record<AdvisoryStatus, AdvisoryCopy>;
@@ -47,6 +51,29 @@ export interface Translations {
   voicePlaybackFailed: string;
   voiceUrlExpiredNote: string;
   retryAudioButton: string;
+  voiceDeviceNote: string;
+  demoModeLabel: string;
+  demoLiveOption: string;
+  demoFogOption: string;
+  demoClearOption: string;
+  demoActiveBanner: string;
+  demoExitButton: string;
+  wearCapScarf: string;
+  wearSweater: string;
+  wearComfortable: string;
+  wearWarmHydrate: string;
+  wearMaskNote: string;
+  dewPointAlertTitle: string;
+  dewPointAlertBody: (spreadC: string) => string;
+  sightlineHeading: string;
+  sightlineLabels: [string, string, string, string];
+  indoorPlanTitle: string;
+  indoorPlanSubtitle: string;
+  indoorPlanItems: [string, string, string];
+  groundTruthTitle: string;
+  groundTruthSubtitle: string;
+  groundTruthOptions: { clear: string; misty: string; dense: string };
+  groundTruthLogged: (label: string, timeText: string) => string;
   windowSectionTitle: string;
   windowFoundHeadline: string;
   windowAfterPrefix: (timeText: string) => string;
@@ -55,32 +82,33 @@ export interface Translations {
   windowHourlyCaution: string;
   windowNoneHeadline: string;
   windowNoneDetail: string;
-  windowRelativeBest: (timeText: string, aqi: number, visText: string, advisory: import('../api/types').AdvisoryStatus) => string;
+  windowRelativeBest: (timeText: string, aqi: number, visText: string, advisory: string) => string;
   adjustWalkTimes: string;
-  baselineTitle: string;
-  baselineAvgLabel: string;
-  baselineSameHourLabel: string;
-  baselineTodayAvgLabel: string;
-  baselineRangeLabel: string;
-  baselineBetterTag: string;
-  baselineTypicalTag: string;
-  baselineWorseTag: string;
-  baselineBetterText: (delta: number, pct: number) => string;
-  baselineWorseText: (delta: number, pct: number) => string;
-  baselineTypicalText: string;
-  baselineIndiaNote: string;
   outlookTitle: string;
   outlookSubtitle: string;
   outlookSuggestedTag: string;
   outlookDaylightOff: string;
   outlookStatusLabels: Record<AdvisoryStatus, string>;
-  footerScopeNote: string;
   readingsSectionTitle: string;
-  visibilityLabel: string;
+  fogCardTitle: string;
+  fogScaleLabels: [string, string, string];
+  fogMeaningDense: string;
+  fogMeaningMisty: string;
+  fogMeaningClear: string;
+  airCardTitle: string;
+  airScaleLabels: [string, string, string];
+  airMeaningClean: string;
+  airMeaningModerate: string;
+  airMeaningHeavy: string;
+  airMeaningSevere: string;
   aqiLabel: string;
   aqiScaleHint: string;
   temperatureLabel: string;
   humidityLabel: string;
+  tempColdHint: string;
+  tempCoolHint: string;
+  tempPleasantHint: string;
+  tempWarmHint: string;
   skyLabel: string;
   windLabel: string;
   dewPointLabel: string;
@@ -100,6 +128,8 @@ export interface Translations {
     low: string;
   };
   reasonsHeading: string;
+  technicalDetailsToggleShow: string;
+  technicalDetailsToggleHide: string;
   freshnessHeading: string;
   forecastHourLabel: string;
   weatherSourceLabel: string;
@@ -115,6 +145,18 @@ export interface Translations {
   partialSourceBanner: string;
   sourcesHeading: string;
   limitationsHeading: string;
+  baselineTitle: string;
+  baselineAvgLabel: string;
+  baselineSameHourLabel: string;
+  baselineTodayAvgLabel: string;
+  baselineRangeLabel: string;
+  baselineBetterTag: string;
+  baselineTypicalTag: string;
+  baselineWorseTag: string;
+  baselineBetterText: (delta: number, pct: number) => string;
+  baselineWorseText: (delta: number, pct: number) => string;
+  baselineTypicalText: (avg: number) => string;
+  baselineIndiaNote: string;
   preferencesToggleShow: string;
   preferencesToggleHide: string;
   preferencesTitle: string;
@@ -138,27 +180,33 @@ export interface Translations {
   errorGenericMessage: string;
   tryAgainButton: string;
   minutesUnit: string;
+  footerScopeNote: string;
 }
 
 const hi: Translations = {
   appName: 'सहारा',
   appSubtitle: 'सर्दियों की सैर साथी',
-  skipToContent: 'मुख्य जानकारी पर जाएं',
+  skipToContent: 'मुख्य सलाह पर जाएं',
+  mainTabsLabel: 'मुख्य नेविगेशन',
+  tabToday: 'आज',
+  tabWalk: 'मेरी सैर',
+  tabFamily: 'परिवार',
+  tabSettings: 'सेटिंग्स',
   languageSwitchLabel: 'भाषा चुनें',
   hindiLabel: 'हिंदी',
   englishLabel: 'English',
-  locationSectionLabel: 'चुना हुआ स्थान',
-  changeLocation: 'स्थान बदलें',
+  locationSectionLabel: 'चुना हुआ क्षेत्र',
+  changeLocation: 'शहर बदलें',
   closeLocationPicker: 'बंद करें',
   refreshData: 'ताज़ा करें',
   refreshingData: 'ताज़ा हो रहा है…',
-  chooseLocationTitle: 'अपना सैर क्षेत्र चुनें',
+  chooseLocationTitle: 'अपना शहर या इलाका चुनें',
   chooseLocationIntro:
-    'मौसम, दृश्यता और हवा का अनुमान देखने के लिए अपना शहर चुनें या वर्तमान स्थान उपयोग करें।',
+    'कोहरा, हवा और सैर का सही समय जानने के लिए अपना शहर चुनें या वर्तमान स्थान उपयोग करें।',
   useCurrentLocation: 'मेरा वर्तमान स्थान उपयोग करें',
   locatingGps: 'स्थान खोजा जा रहा है…',
   popularCitiesHeading: 'प्रमुख शहर',
-  customCoordinatesHeading: 'निर्देशांक (अक्षांश / देशांतर) लिखें',
+  customCoordinatesHeading: 'अक्षांश / देशांतर से चुनें',
   latitudeLabel: 'अक्षांश (Latitude)',
   longitudeLabel: 'देशांतर (Longitude)',
   applyCoordinates: 'इन निर्देशांकों से देखें',
@@ -166,95 +214,120 @@ const hi: Translations = {
   gpsUnsupportedError: 'यह ब्राउज़र स्थान की जानकारी प्राप्त करने का समर्थन नहीं करता। कृपया नीचे से शहर चुनें।',
   gpsPermissionError: 'स्थान की अनुमति नहीं मिली। कृपया नीचे से अपना शहर चुनें।',
   gpsUnavailableError: 'अभी आपका स्थान प्राप्त नहीं हो सका। कृपया नीचे से शहर चुनें।',
-  gridLabel: 'अनुमान क्षेत्र',
   advisorySectionLabel: 'सैर की वर्तमान सलाह',
   advisoryDisclaimer:
-    'यह केवल मौसम व हवा के अनुमान पर आधारित योजना सहायता है, चिकित्सा या आपातकालीन सलाह नहीं।',
+    'यह केवल मौसम व हवा के अनुमान पर आधारित मार्गदर्शन है, चिकित्सा या आपातकालीन सलाह नहीं।',
   advisories: {
     favourable: {
-      badge: 'अनुकूल अनुमान',
+      badge: 'अनुकूल समय',
       headline: 'अभी सैर पर जाएं',
       summary:
-        'ताज़ा अनुमान के अनुसार दृश्यता साफ़ और क्षेत्रीय हवा बेहतर है। बाहर निकलने से पहले अपने आसपास की स्थिति ज़रूर देखें।',
+        'कोहरा साफ़ है और हवा तुलनात्मक रूप से बेहतर है। बाहर निकलते समय अपने आसपास ट्रैफ़िक और रास्ता ज़रूर देखें।',
     },
     caution: {
       badge: 'सावधानी बरतें',
       headline: 'सावधानी से जाएं',
       summary:
-        'दृश्यता, हवा की गुणवत्ता या तापमान सबसे आरामदायक सीमा से बाहर है। बाहर जाने से पहले नीचे मुख्य कारण पढ़ें।',
+        'बाहर हल्का कोहरा, मध्यम प्रदूषण या ठंड थोड़ी अधिक हो सकती है। आराम से चलें और थकान होने पर रुक जाएं।',
     },
     consider_later: {
       badge: 'इंतज़ार बेहतर',
       headline: 'अभी रुकें, बाद में जाएं',
       summary:
-        'इस समय कोहरे/कम दृश्यता या उच्च क्षेत्रीय वायु प्रदूषण का अनुमान है। बाद के साफ़ समय में सैर करना बेहतर हो सकता है।',
+        'घने कोहरे से रास्ता साफ़ न दिखने या भारी वायु प्रदूषण से सांस पर ज़ोर पड़ने का अनुमान है। बाद के समय टहलना बेहतर रहेगा।',
     },
     uncertain: {
       badge: 'जानकारी अधूरी',
       headline: 'अभी रुकें — जानकारी अधूरी है',
       summary:
-        'मौसम या हवा की पूरी या ताज़ा जानकारी उपलब्ध नहीं है, इसलिए अभी अनुकूल स्थिति का सुझाव नहीं दिया जा सकता।',
+        'मौसम या हवा की पूरी ताज़ा जानकारी नहीं मिल सकी है। बाहर की स्थिति खुद देखकर ही निकलें।',
     },
   },
-  voiceHeading: 'हिंदी में बोलकर सलाह',
+  voiceHeading: 'सुनकर समझें',
   listenButton: 'सलाह सुनें',
   pauseButton: 'रोकें',
   resumeButton: 'जारी रखें',
   replayButton: 'दोबारा सुनें',
   loadingVoice: 'आवाज़ तैयार हो रही है…',
   voiceTextFallbackNote:
-    'लोकल मोड में ऑडियो उपलब्ध नहीं है (लाइव AWS पर Amazon Polly की आवाज़ चलती है)। पूरा संदेश ऊपर पढ़ें।',
+    'इस समय ऑडियो उपलब्ध नहीं है — पूरा संदेश ऊपर स्पष्ट लिखा है।',
   voiceUnavailableNote:
-    'ऑडियो अभी उपलब्ध नहीं है। आप ऊपर दिया पूरा संदेश पढ़ सकते हैं।',
+    'इस समय ऑडियो उपलब्ध नहीं है — आप ऊपर पूरा संदेश पढ़ सकते हैं।',
   voicePlaybackFailed: 'ऑडियो चल नहीं सका। कृपया दोबारा प्रयास करें या ऊपर संदेश पढ़ें।',
   voiceUrlExpiredNote: 'ऑडियो लिंक की समय-सीमा समाप्त हो गई थी, नया ऑडियो लाया जा रहा है…',
   retryAudioButton: 'ऑडियो फिर से चलाएं',
-  windowSectionTitle: 'सैर के लिए बेहतर समय',
+  voiceDeviceNote: 'फ़ोन की हिंदी आवाज़ में सलाह सुनाई जा रही है।',
+  demoModeLabel: 'डेमो उदाहरण देखें',
+  demoLiveOption: 'लाइव मौसम',
+  demoFogOption: 'सुबह 6:30 · घना कोहरा',
+  demoClearOption: 'सुबह 10:00 · खिली धूप',
+  demoActiveBanner: 'यह केवल उदाहरण (सिमुलेशन) है — वास्तविक ताज़ा मौसम नहीं।',
+  demoExitButton: 'लाइव मौसम देखें',
+  wearCapScarf: 'टोपी व मफलर पहनें',
+  wearSweater: 'हल्का स्वेटर रखें',
+  wearComfortable: 'सामान्य आरामदायक कपड़े',
+  wearWarmHydrate: 'पानी साथ रखें',
+  wearMaskNote: 'संवेदनशील हैं तो हल्का मास्क पहनें',
+  dewPointAlertTitle: 'पार्क व खुले मैदान में तेज़ कोहरा बनने की संभावना',
+  dewPointAlertBody: spreadC =>
+    `हवा और ओस का अंतर सिर्फ ${spreadC} °C है और हवा धीमी है — ज़मीन के पास कोहरा जल्दी घना हो सकता है।`,
+  sightlineHeading: 'सामने रास्ते पर आप कितनी दूर देख पाएंगे',
+  sightlineLabels: ['आप (0मी)', 'बेंच (50मी)', 'गेट (200मी)', 'मोड़ (500मी+)'],
+  indoorPlanTitle: 'बाहर हवा भारी हो तो आज का सरल विकल्प',
+  indoorPlanSubtitle: 'रोज़ की हल्की चाल बनाए रखने के लिए घर के अंदर सुरक्षित तरीका चुनें',
+  indoorPlanItems: [
+    'कमरे, बरामदे या बालकनी में 15 मिनट धीरे-धीरे टहलें',
+    'कुर्सी या दीवार के सहारे हाथ-पैर की हल्की स्ट्रेचिंग करें',
+    'ऊपर दिखाए सबसे कम धुंध वाले समय में छोटी (10–15 मिनट) सैर ही रखें',
+  ],
+  groundTruthTitle: 'आपके घर के बाहर अभी कैसा दिख रहा है?',
+  groundTruthSubtitle: 'सैटेलाइट अनुमान 10 किमी क्षेत्र का होता है — बाहर की असल स्थिति यहाँ चुनें',
+  groundTruthOptions: { clear: 'साफ़ रास्ता', misty: 'हल्की धुंध', dense: 'घना कोहरा' },
+  groundTruthLogged: (label, timeText) => `आपने ${timeText} पर "${label}" देखा — उसी अनुसार ध्यान रखें।`,
+  windowSectionTitle: 'आज सैर का बेहतर समय',
   windowFoundHeadline: 'सुझाया गया समय',
   windowAfterPrefix: timeText => `${timeText} के बाद सैर करें`,
-  windowDurationLabel: 'चली जाने वाली अवधि',
-  windowFullStretchLabel: 'पूरा अनुकूल दिन का समय',
+  windowDurationLabel: 'सुझाई गई अवधि',
+  windowFullStretchLabel: 'अनुकूल दिन का पूरा समय',
   windowHourlyCaution:
     'प्रति-घंटे का अनुमान पूरी सैर के दौरान एक जैसी स्थिति सुनिश्चित नहीं कर सकता।',
-  windowNoneHeadline: 'आज चुने हुए समय में अनुकूल अंतराल नहीं मिला',
+  windowNoneHeadline: 'आपके चुने समय में पूरी तरह साफ़ अंतराल नहीं मिला',
   windowNoneDetail:
-    'अगले 24 घंटों में आपकी चुनी हुई समय-सीमा के अंदर लगातार 2+ घंटे दिन के उजाले में साफ़ दृश्यता (≥ 1,000 मी) और बेहतर US AQI (≤ 50) नहीं मिला।',
-  windowRelativeBest: (timeText, aqi, visText, advisory) =>
-    `आगे तुलना के लिए बेहतर दिन का घंटा ${timeText} है (${aqi} US AQI, दृश्यता ${visText})। इस घंटे की स्थिति ${{ favourable: 'अनुकूल', caution: 'सावधानी', consider_later: 'बाद में विचार करें', uncertain: 'जानकारी अधूरी' }[advisory]} है। यह सैर की सिफारिश नहीं है।`,
-  adjustWalkTimes: 'सैर का समय बदलें',
-  baselineTitle: 'आज का AQI बनाम 14-दिन का स्थानीय औसत',
-  baselineAvgLabel: '14-दिन का औसत',
-  baselineSameHourLabel: 'इस समय का औसत',
-  baselineTodayAvgLabel: 'आज का औसत',
-  baselineRangeLabel: '14-दिन की सीमा',
-  baselineBetterTag: 'सामान्य से बेहतर',
-  baselineTypicalTag: 'सामान्य स्तर के आसपास',
-  baselineWorseTag: 'सामान्य से अधिक प्रदूषण',
-  baselineBetterText: (delta, pct) =>
-    `14-दिन के औसत से ${Math.abs(delta)} अंक कम (${Math.abs(pct)}% साफ़)`,
-  baselineWorseText: (delta, pct) => `14-दिन के औसत से +${delta} अंक अधिक (+${pct}%)`,
-  baselineTypicalText: 'पिछले 14 दिनों के सामान्य स्तर के आसपास',
-  baselineIndiaNote:
-    'भारत के कई शहरों में सर्दियों में 120–150+ AQI सामान्य रहता है। प्रोटोटाइप नियम v1 (≤ 50 / > 100) कठोर मानक उपयोग करता है, इसलिए 14-दिन के औसत से तुलना करने पर आज की वास्तविक स्थिति बेहतर समझ आती है।',
-  outlookTitle: 'आने वाले घंटों का अनुमान',
-  outlookSubtitle: 'अगले कुछ घंटों में कोहरा, हवा और तापमान का बदलाव',
-  outlookSuggestedTag: 'सुझाया समय',
-  outlookDaylightOff: 'सूर्योदय से पहले / बाद',
+    'सुबह की चुनी हुई समय-सीमा में कोहरा और हवा दोनों एक साथ पूरी तरह साफ़ नहीं मिले।',
+  windowRelativeBest: (timeText, aqi, visText) =>
+    `आगे का बेहतर विकल्प: ${timeText} के आसपास हवा और रोशनी तुलनात्मक रूप से बेहतर रहेगी (${aqi} US AQI, दृश्यता ${visText})।`,
+  adjustWalkTimes: 'अपना सैर समय बदलें',
+  outlookTitle: 'आने वाले घंटों में बदलाव',
+  outlookSubtitle: 'आगे कब निकलना बेहतर रहेगा, एक नज़र में देखें',
+  outlookSuggestedTag: 'बेहतर',
+  outlookDaylightOff: 'अंधेरा',
   outlookStatusLabels: {
-    favourable: 'अनुकूल',
+    favourable: 'सैर करें',
     caution: 'सावधानी',
     consider_later: 'रुकें',
-    uncertain: 'अधूरा',
+    uncertain: 'अस्पष्ट',
   },
-  footerScopeNote:
-    'सहारा मौसम और हवा की जानकारी देता है और पेज दिखने पर सैर के क्षेत्र की सूचना देता है। यह चिकित्सा सलाह या आपातकालीन सेवा नहीं देता।',
-  readingsSectionTitle: 'मौसम और हवा का अनुमान',
-  visibilityLabel: 'दृश्यता',
-  aqiLabel: 'क्षेत्रीय US AQI',
-  aqiScaleHint: 'US AQI पैमाना भारत के CPCB पैमाने से अलग है',
+  readingsSectionTitle: 'कोहरा और हवा की गहराई से समझ',
+  fogCardTitle: 'कोहरा और दिखने की दूरी',
+  fogScaleLabels: ['घना कोहरा', 'हल्की धुंध', 'साफ़ रास्ता'],
+  fogMeaningDense: 'घना कोहरा — सड़क के पार या गड्ढे देख पाना मुश्किल हो सकता है।',
+  fogMeaningMisty: 'हल्की धुंध — दूर आते वाहन और सीढ़ियाँ देर से दिख सकती हैं।',
+  fogMeaningClear: 'रास्ता साफ़ दिख रहा है — चलने में दृश्यता की बाधा नहीं है।',
+  airCardTitle: 'हवा और सांस की स्थिति',
+  airScaleLabels: ['साफ़ हवा', 'मध्यम', 'भारी प्रदूषण'],
+  airMeaningClean: 'हवा साफ़ है — खुली हवा में सांस लेना आरामदायक रहेगा।',
+  airMeaningModerate: 'मध्यम हवा — भारतीय शहरों में आम है, सांस भारी लगे तो रुकें।',
+  airMeaningHeavy: 'भारी प्रदूषण / धुंध — दिल और फेफड़ों पर ज़ोर पड़ सकता है, धीमे चलें या टालें।',
+  airMeaningSevere: 'बहुत खराब हवा — बाहर चलने से सांस फूल सकती है, घर में रहना बेहतर।',
+  aqiLabel: 'हवा सूचकांक (AQI)',
+  aqiScaleHint: 'US AQI पैमाना भारत के CPCB पैमाने से थोड़ा अलग दिखता है',
   temperatureLabel: 'तापमान',
   humidityLabel: 'नमी',
-  skyLabel: 'मौसम',
+  tempColdHint: 'काफ़ी ठंड — टोपी, मफलर और गर्म कपड़े ज़रूर पहनें',
+  tempCoolHint: 'हल्की ठंड — गर्म स्वेटर या जैकेट साथ रखें',
+  tempPleasantHint: 'सैर के लिए आरामदायक तापमान',
+  tempWarmHint: 'मौसम थोड़ा गर्म है — पानी साथ रखें',
+  skyLabel: 'आसमान',
   windLabel: 'हवा की गति',
   dewPointLabel: 'ओस बिंदु',
   daylightLabel: 'दिन का उजाला',
@@ -263,24 +336,26 @@ const hi: Translations = {
   noLabel: 'नहीं',
   unavailableValue: 'उपलब्ध नहीं',
   aqiBands: {
-    favourable: 'अनुकूल (≤ 50)',
-    moderate: 'मध्यम (51–100)',
-    high: 'अधिक (> 100)',
+    favourable: 'साफ़',
+    moderate: 'मध्यम',
+    high: 'प्रदूषित',
   },
   visibilityBands: {
-    favourable: 'साफ़ (≥ 1,000 मी)',
-    limited: 'सीमित (500–999 मी)',
-    low: 'कम (< 500 मी)',
+    favourable: 'साफ़',
+    limited: 'धुंध',
+    low: 'घना कोहरा',
   },
-  reasonsHeading: 'इस सलाह के मुख्य कारण',
+  reasonsHeading: 'अतिरिक्त कारण',
+  technicalDetailsToggleShow: 'तकनीकी डेटा, समय और स्रोत देखें',
+  technicalDetailsToggleHide: 'तकनीकी विवरण छुपाएं',
   freshnessHeading: 'डेटा का समय और स्रोत',
   forecastHourLabel: 'अनुमान का समय',
   weatherSourceLabel: 'मौसम डेटा प्राप्त हुआ',
   airSourceLabel: 'वायु गुणवत्ता डेटा प्राप्त हुआ',
   modeLabel: 'डेटा प्रकार',
   modes: {
-    live: 'ताज़ा लाइव अनुमान',
-    historical_replay: 'ऐतिहासिक डेटा पुनरावृत्ति',
+    live: 'लाइव अनुमान',
+    historical_replay: 'ऐतिहासिक डेटा',
     simulated: 'सिमुलेशन डेटा',
   },
   freshStatus: 'ताज़ा',
@@ -289,18 +364,33 @@ const hi: Translations = {
   minutesAgo: minutes => `${minutes} मिनट पहले`,
   justNow: 'अभी-अभी',
   staleWarningBanner:
-    'एक या अधिक डेटा स्रोत 90 मिनट से अधिक पुराने हैं, इसलिए सलाह अनिश्चित दिखाई गई है।',
+    'एक या अधिक डेटा स्रोत 90 मिनट से अधिक पुराने हैं, इसलिए सलाह अनिश्चित मानी गई है।',
   partialSourceBanner:
-    'केवल एक डेटा स्रोत से जानकारी मिली है। दूसरा स्रोत अभी उपलब्ध नहीं है।',
+    'केवल एक डेटा स्रोत से जानकारी मिली है; दूसरा स्रोत अभी उपलब्ध नहीं है।',
   sourcesHeading: 'डेटा स्रोत',
-  limitationsHeading: 'सीमाएं',
+  limitationsHeading: 'महत्वपूर्ण सीमाएं',
+  baselineTitle: 'पिछले 14 दिनों के स्थानीय औसत से तुलना',
+  baselineAvgLabel: '14-दिन का औसत',
+  baselineSameHourLabel: 'इस समय का औसत',
+  baselineTodayAvgLabel: 'आज का औसत',
+  baselineRangeLabel: '14-दिन की सीमा',
+  baselineBetterTag: 'सामान्य से साफ़',
+  baselineTypicalTag: 'इस शहर के सामान्य स्तर पर',
+  baselineWorseTag: 'सामान्य से अधिक धुंध',
+  baselineBetterText: (delta, pct) =>
+    `पिछले 14 दिनों के औसत से ${Math.abs(delta)} कम (${Math.abs(pct)}% बेहतर)`,
+  baselineWorseText: (delta, pct) =>
+    `पिछले 14 दिनों के औसत से +${delta} अधिक (+${pct}%)`,
+  baselineTypicalText: avg => `इस शहर के पिछले 14 दिनों के औसत (${avg}) के आसपास`,
+  baselineIndiaNote:
+    'भारत के कई शहरों में सर्दियों में 120–150+ AQI सामान्य रहता है। प्रोटोटाइप नियम v1 में ≤ 50 को ही पूरी तरह अनुकूल माना जाता है।',
   preferencesToggleShow: 'सैर का समय और तापमान पसंद बदलें',
   preferencesToggleHide: 'सैर की प्राथमिकताएं छुपाएं',
   preferencesTitle: 'सैर की प्राथमिकताएं',
   prefStartTime: 'शुरुआती समय',
   prefEndTime: 'अंतिम समय',
   prefDuration: 'सैर की अवधि (मिनट)',
-  prefTimeZone: 'समय क्षेत्र (Time Zone)',
+  prefTimeZone: 'समय क्षेत्र',
   prefComfortToggle: 'आरामदायक तापमान सीमा तय करें',
   prefMinTemp: 'न्यूनतम (°C)',
   prefMaxTemp: 'अधिकतम (°C)',
@@ -309,7 +399,7 @@ const hi: Translations = {
   prefSavedNote: 'प्राथमिकताएं सहेज ली गईं और अनुमान अपडेट किया गया।',
   prefValidationOrder: 'शुरुआती समय, अंतिम समय से पहले होना चाहिए।',
   prefValidationTemp: 'न्यूनतम तापमान, अधिकतम तापमान से कम या बराबर होना चाहिए।',
-  loadingEnvironment: 'ताज़ा मौसम और हवा का अनुमान लाया जा रहा है…',
+  loadingEnvironment: 'ताज़ा कोहरा और हवा का अनुमान लाया जा रहा है…',
   errorHeading: 'जानकारी लोड नहीं हो सकी',
   error503Message:
     'मौसम और वायु गुणवत्ता दोनों स्रोत अभी अस्थायी रूप से उपलब्ध नहीं हैं। कृपया कुछ देर बाद फिर प्रयास करें।',
@@ -320,23 +410,30 @@ const hi: Translations = {
   errorGenericMessage: 'अनुमान प्राप्त करते समय समस्या आई। कृपया पुनः प्रयास करें।',
   tryAgainButton: 'फिर से प्रयास करें',
   minutesUnit: 'मिनट',
+  footerScopeNote:
+    'सहारा केवल मौसम व हवा के अनुमान पर आधारित मार्गदर्शन देता है — कोई चिकित्सा, आपातकालीन या बैकग्राउंड ट्रैकिंग नहीं।',
 };
 
 const en: Translations = {
   appName: 'Sahaara',
   appSubtitle: 'Winter walking companion',
   skipToContent: 'Skip to main advisory',
+  mainTabsLabel: 'Main navigation',
+  tabToday: 'Today',
+  tabWalk: 'My Walk',
+  tabFamily: 'Family',
+  tabSettings: 'Settings',
   languageSwitchLabel: 'Choose language',
   hindiLabel: 'हिंदी',
   englishLabel: 'English',
   locationSectionLabel: 'Selected area',
-  changeLocation: 'Change area',
+  changeLocation: 'Change city',
   closeLocationPicker: 'Close',
   refreshData: 'Refresh',
   refreshingData: 'Refreshing…',
-  chooseLocationTitle: 'Choose your walking area',
+  chooseLocationTitle: 'Choose your city or area',
   chooseLocationIntro:
-    'Pick a city or use your current location to see forecast visibility, weather, and regional air quality.',
+    'Pick a city or use your current location to check fog visibility, air quality, and the best time for a walk.',
   useCurrentLocation: 'Use my current location',
   locatingGps: 'Finding location…',
   popularCitiesHeading: 'Cities',
@@ -348,34 +445,33 @@ const en: Translations = {
   gpsUnsupportedError: 'Location lookup is not available in this browser. Please select a city below.',
   gpsPermissionError: 'Location permission was not granted. Please select a city below.',
   gpsUnavailableError: 'Could not read your current location. Please select a city below.',
-  gridLabel: 'Forecast grid',
   advisorySectionLabel: 'Current walking advisory',
   advisoryDisclaimer:
     'Environmental planning aid only — does not guarantee safety or provide medical or emergency advice.',
   advisories: {
     favourable: {
-      badge: 'Favourable forecast',
+      badge: 'Favourable',
       headline: 'Walk now',
       summary:
-        'Forecast visibility is clear and regional air quality is lower right now. Still check the streets and sky around you before stepping out.',
+        'Sight distance is clear and regional air pollution is lower right now. Still check traffic and footing around you before stepping out.',
     },
     caution: {
       badge: 'Use caution',
       headline: 'Be careful',
       summary:
-        'Visibility, regional air quality, or temperature falls outside the most comfortable range. Check the details below before deciding when to walk.',
+        'There may be light mist, moderate air haze, or cooler temperatures outside. Walk gently and rest if anything feels uncomfortable.',
     },
     consider_later: {
-      badge: 'Less favourable',
+      badge: 'Wait suggested',
       headline: 'Wait for later',
       summary:
-        'Forecast visibility is low or regional air pollution is high right now. Waiting for a clearer period later may be more comfortable.',
+        'Dense fog may limit how far you can see, or air pollution is heavy right now. Stepping out later in the day may feel easier.',
     },
     uncertain: {
-      badge: 'Uncertain data',
-      headline: 'Wait — data incomplete',
+      badge: 'Data incomplete',
+      headline: 'Wait — check outside first',
       summary:
-        'Required weather or air-quality data is missing or outdated, so we cannot suggest that conditions are favourable.',
+        'Recent weather or air-quality data is missing or outdated, so we cannot suggest that conditions are favourable.',
     },
   },
   voiceHeading: 'Spoken guidance',
@@ -385,58 +481,83 @@ const en: Translations = {
   replayButton: 'Play again',
   loadingVoice: 'Preparing audio…',
   voiceTextFallbackNote:
-    'Audio playback is unavailable in local mode (Amazon Polly plays on the hosted AWS API). The full guidance text is shown above.',
+    'Audio playback isn’t available right now — the full guidance is written above.',
   voiceUnavailableNote:
-    'Audio is unavailable right now. You can read the full guidance text above.',
+    'Audio playback isn’t available right now — you can read the full guidance above.',
   voicePlaybackFailed: 'Audio could not play. Try again or read the guidance above.',
   voiceUrlExpiredNote: 'The audio link expired; fetching a fresh clip…',
   retryAudioButton: 'Retry audio',
-  windowSectionTitle: 'Best time to walk',
+  voiceDeviceNote: 'Spoken aloud using your device voice.',
+  demoModeLabel: 'Demo morning view',
+  demoLiveOption: 'Live weather',
+  demoFogOption: '6:30 AM · Dense fog',
+  demoClearOption: '10:00 AM · Clear sun',
+  demoActiveBanner: 'Simulated demo morning preview — not current live weather.',
+  demoExitButton: 'Back to live weather',
+  wearCapScarf: 'Cap & warm muffler',
+  wearSweater: 'Light sweater / jacket',
+  wearComfortable: 'Comfortable layers',
+  wearWarmHydrate: 'Carry drinking water',
+  wearMaskNote: 'Consider a light mask if sensitive',
+  dewPointAlertTitle: 'Ground fog can thicken rapidly nearby',
+  dewPointAlertBody: spreadC =>
+    `Temperature is only ${spreadC} °C above dew point in calm air — mist near parks and open lanes may grow denser quickly.`,
+  sightlineHeading: 'How far down the park lane you can see',
+  sightlineLabels: ['You (0m)', 'Bench (50m)', 'Gate (200m)', 'Corner (500m+)'],
+  indoorPlanTitle: 'Gentle option if outdoor air stays heavy',
+  indoorPlanSubtitle: 'Keep your daily movement habit safe when outdoor air stays polluted',
+  indoorPlanItems: [
+    'Take a gentle 15-minute walk inside your home, courtyard, or veranda',
+    'Do light seated or wall-supported calf and shoulder stretches',
+    'If stepping out, keep it short (10–15 min) during the cleaner hour above',
+  ],
+  groundTruthTitle: 'What do you see right outside your gate?',
+  groundTruthSubtitle: 'Forecast grids span ~10 km; log your street view here',
+  groundTruthOptions: { clear: 'Clear path', misty: 'Light mist', dense: 'Dense fog' },
+  groundTruthLogged: (label, timeText) => `You noted "${label}" at ${timeText}.`,
+  windowSectionTitle: 'Best time to walk today',
   windowFoundHeadline: 'Suggested window',
   windowAfterPrefix: timeText => `Walk after ${timeText}`,
   windowDurationLabel: 'Walk duration',
   windowFullStretchLabel: 'Full favourable daylight stretch',
   windowHourlyCaution:
     'Hourly forecast sampling cannot establish conditions throughout the walk.',
-  windowNoneHeadline: 'No favourable window found in your hours',
+  windowNoneHeadline: 'No completely clear window in your chosen hours',
   windowNoneDetail:
-    'Over the next 24 hours, no continuous 2+ hour daylight stretch within your chosen schedule meets clear visibility (≥ 1,000 m), regional US AQI (≤ 50), and temperature comfort.',
-  windowRelativeBest: (timeText, aqi, visText, advisory) =>
-    `For comparison, the clearest daylight hour ahead is ${timeText} (${aqi} US AQI, visibility ${visText}). Rule v1 rates that hour ${advisory.replaceAll("_", " ")}. This is a forecast comparison only.`,
-  adjustWalkTimes: 'Adjust walking hours',
-  baselineTitle: 'Today vs 14-day local AQI average',
-  baselineAvgLabel: '14-day avg',
-  baselineSameHourLabel: 'Typical at this hour',
-  baselineTodayAvgLabel: 'Today’s avg',
-  baselineRangeLabel: '14-day range',
-  baselineBetterTag: 'Cleaner than usual',
-  baselineTypicalTag: 'Near typical level',
-  baselineWorseTag: 'Higher than usual',
-  baselineBetterText: (delta, pct) =>
-    `${Math.abs(delta)} points below 14-day average (${Math.abs(pct)}% cleaner)`,
-  baselineWorseText: (delta, pct) =>
-    `+${delta} points above 14-day average (+${pct}%)`,
-  baselineTypicalText: 'Within the area’s usual 14-day AQI range',
-  baselineIndiaNote:
-    'In many Indian winter cities, 120–150+ US AQI is common. Prototype rule v1 uses strict ≤ 50 / > 100 cutoffs; comparing with the 14-day local average shows whether today is cleaner or worse than usual.',
-  outlookTitle: 'Next hours outlook',
-  outlookSubtitle: 'Upcoming fog visibility, air quality, and temperature',
-  outlookSuggestedTag: 'Suggested',
-  outlookDaylightOff: 'Dark hours',
+    'Within your selected morning hours, fog visibility and air quality did not both stay clear together.',
+  windowRelativeBest: (timeText, aqi, visText) =>
+    `Cleaner option later: around ${timeText}, daylight visibility and air look better (${aqi} US AQI, ${visText} view).`,
+  adjustWalkTimes: 'Change walking hours',
+  outlookTitle: 'Next hours ahead',
+  outlookSubtitle: 'Quick glance at how fog and air change over the next few hours',
+  outlookSuggestedTag: 'Best',
+  outlookDaylightOff: 'Dark',
   outlookStatusLabels: {
     favourable: 'Walk now',
     caution: 'Be careful',
     consider_later: 'Wait',
     uncertain: 'Uncertain',
   },
-  footerScopeNote:
-    'Sahaara provides environmental guidance and foreground walking-zone reminders. It offers no medical advice or emergency detection.',
-  readingsSectionTitle: 'Forecast conditions',
-  visibilityLabel: 'Visibility',
-  aqiLabel: 'Regional US AQI',
-  aqiScaleHint: 'US AQI scale differs from India’s CPCB AQI',
+  readingsSectionTitle: 'Understanding today’s fog and air',
+  fogCardTitle: 'Fog & how far you can see',
+  fogScaleLabels: ['Dense fog', 'Misty', 'Clear view'],
+  fogMeaningDense: 'Dense fog — hard to see across a street, curbs, or uneven ground.',
+  fogMeaningMisty: 'Misty air — oncoming scooters and steps can appear suddenly.',
+  fogMeaningClear: 'Clear view ahead — fog is not blocking sightlines.',
+  airCardTitle: 'Air quality & breathing',
+  airScaleLabels: ['Clean air', 'Moderate', 'Heavy pollution'],
+  airMeaningClean: 'Clean air — comfortable for easy outdoor breathing.',
+  airMeaningModerate: 'Moderate haze — common in Indian winters; slow down if breathless.',
+  airMeaningHeavy: 'Heavy winter pollution — harder on lungs and heart; best to wait or keep short.',
+  airMeaningSevere: 'Very polluted air — staying indoors or light movement inside is gentler.',
+  aqiLabel: 'US AQI',
+  aqiScaleHint: 'US AQI scale reads differently from India’s CPCB AQI',
   temperatureLabel: 'Temperature',
   humidityLabel: 'Humidity',
+  tempColdHint: 'Cold outside — wear a cap, scarf, and warm layers',
+  tempCoolHint: 'Cool morning air — carry a light sweater or jacket',
+  tempPleasantHint: 'Comfortable temperature for walking',
+  tempWarmHint: 'Warm outdoors — carry drinking water',
   skyLabel: 'Sky',
   windLabel: 'Wind',
   dewPointLabel: 'Dew point',
@@ -446,16 +567,18 @@ const en: Translations = {
   noLabel: 'No',
   unavailableValue: 'Unavailable',
   aqiBands: {
-    favourable: 'Favourable (≤ 50)',
-    moderate: 'Moderate (51–100)',
-    high: 'High (> 100)',
+    favourable: 'Clean',
+    moderate: 'Moderate',
+    high: 'Polluted',
   },
   visibilityBands: {
-    favourable: 'Clear (≥ 1,000 m)',
-    limited: 'Limited (500–999 m)',
-    low: 'Low (< 500 m)',
+    favourable: 'Clear',
+    limited: 'Misty',
+    low: 'Dense fog',
   },
-  reasonsHeading: 'Why this advisory is shown',
+  reasonsHeading: 'Additional reasons',
+  technicalDetailsToggleShow: 'View data sources & technical details',
+  technicalDetailsToggleHide: 'Hide technical details',
   freshnessHeading: 'Forecast timing and sources',
   forecastHourLabel: 'Forecast hour',
   weatherSourceLabel: 'Weather retrieved',
@@ -477,6 +600,21 @@ const en: Translations = {
     'Only one environmental source responded; the other source is currently unavailable.',
   sourcesHeading: 'Data sources',
   limitationsHeading: 'Important notes',
+  baselineTitle: '14-day local AQI baseline',
+  baselineAvgLabel: '14-day avg',
+  baselineSameHourLabel: 'Typical at this hour',
+  baselineTodayAvgLabel: 'Today’s avg',
+  baselineRangeLabel: '14-day range',
+  baselineBetterTag: 'Cleaner than usual',
+  baselineTypicalTag: 'Near typical level',
+  baselineWorseTag: 'Worse than usual',
+  baselineBetterText: (delta, pct) =>
+    `${Math.abs(delta)} points cleaner than 14-day average (${Math.abs(pct)}% lower)`,
+  baselineWorseText: (delta, pct) =>
+    `+${delta} points higher than 14-day average (+${pct}%)`,
+  baselineTypicalText: avg => `Near this city’s 14-day winter average (${avg})`,
+  baselineIndiaNote:
+    'In many Indian winter cities, 120–150+ US AQI is typical. Prototype rule v1 treats ≤ 50 as favourable.',
   preferencesToggleShow: 'Customize walking hours & temperature comfort',
   preferencesToggleHide: 'Hide walking preferences',
   preferencesTitle: 'Walking preferences',
@@ -492,7 +630,7 @@ const en: Translations = {
   prefSavedNote: 'Preferences saved and forecast updated.',
   prefValidationOrder: 'Earliest start time must be earlier than latest end time.',
   prefValidationTemp: 'Minimum temperature must be less than or equal to maximum temperature.',
-  loadingEnvironment: 'Loading forecast weather and air quality…',
+  loadingEnvironment: 'Loading fog visibility and air quality…',
   errorHeading: 'Could not load forecast',
   error503Message:
     'Weather and air-quality sources are temporarily unavailable with no cached data. Please try again shortly.',
@@ -503,6 +641,8 @@ const en: Translations = {
   errorGenericMessage: 'Something went wrong loading the forecast. Please try again.',
   tryAgainButton: 'Try again',
   minutesUnit: 'min',
+  footerScopeNote:
+    'Sahaara provides environmental guidance and foreground walking-zone reminders only — no medical advice, emergency detection, or background tracking.',
 };
 
 export const TRANSLATIONS: Record<Language, Translations> = { hi, en };
@@ -531,44 +671,44 @@ export function describeReason(reason: Reason, language: Language): string {
   switch (reason.code) {
     case 'LOW_VISIBILITY':
       return isHi
-        ? `दृश्यता बहुत कम है (${valueText ?? '—'} मी; 500 मी से कम को कमज़ोर माना जाता है)।`
-        : `Visibility is low (${valueText ?? '—'} m; below the 500 m threshold).`;
+        ? `घना कोहरा: दृश्यता केवल ${valueText ?? '—'} मी है (500 मी से कम)।`
+        : `Dense fog: visibility is only ${valueText ?? '—'} m (below 500 m).`;
     case 'LIMITED_VISIBILITY':
       return isHi
-        ? `दृश्यता सीमित है (${valueText ?? '—'} मी; स्पष्ट स्थिति के लिए कम से कम 1,000 मी अपेक्षित है)।`
-        : `Visibility is limited (${valueText ?? '—'} m; at least 1,000 m is needed for favourable conditions).`;
+        ? `हल्का कोहरा / धुंध: दृश्यता ${valueText ?? '—'} मी है (साफ़ स्थिति के लिए 1,000 मी ज़रूरी)।`
+        : `Misty visibility: ${valueText ?? '—'} m (at least 1,000 m is clearer).`;
     case 'FAVOURABLE_VISIBILITY':
       return isHi
-        ? `दृश्यता साफ़ रहने का अनुमान है (${valueText ?? '—'} मी)।`
-        : `Visibility is forecast to be clear (${valueText ?? '—'} m).`;
+        ? `दृश्यता साफ़ है (${valueText ?? '—'} मी)।`
+        : `Clear sight distance (${valueText ?? '—'} m).`;
     case 'VISIBILITY_STALE':
       return isHi
-        ? 'मौसम और दृश्यता का डेटा 90 मिनट से अधिक पुराना हो चुका है।'
-        : 'Weather and visibility data is more than 90 minutes old.';
+        ? 'कोहरे और मौसम की जानकारी 90 मिनट से अधिक पुरानी हो चुकी है।'
+        : 'Visibility and weather data is more than 90 minutes old.';
     case 'VISIBILITY_UNAVAILABLE':
       return isHi
-        ? 'इस घंटे के लिए दृश्यता का डेटा उपलब्ध नहीं है।'
-        : 'Visibility data is unavailable for this forecast hour.';
+        ? 'अभी दृश्यता की जानकारी उपलब्ध नहीं है।'
+        : 'Visibility data is unavailable right now.';
     case 'HIGH_AQI':
       return isHi
-        ? `क्षेत्रीय वायु प्रदूषण अधिक है (${valueText ?? '—'} US AQI; 100 से ऊपर प्रतिकूल माना जाता है)।`
-        : `Regional air pollution is high (${valueText ?? '—'} US AQI; above 100 is adverse).`;
+        ? `हवा में प्रदूषण अधिक है (${valueText ?? '—'} US AQI; 100 से ऊपर सांस के लिए भारी)।`
+        : `Heavy air pollution (${valueText ?? '—'} US AQI; above 100 can strain breathing).`;
     case 'MODERATE_AQI':
       return isHi
-        ? `क्षेत्रीय वायु गुणवत्ता मध्यम है (${valueText ?? '—'} US AQI; अनुकूल स्तर 50 या उससे कम है)।`
-        : `Regional air quality is moderate (${valueText ?? '—'} US AQI; favourable is 50 or lower).`;
+        ? `हवा मध्यम स्तर पर है (${valueText ?? '—'} US AQI; 50 से नीचे सबसे साफ़ मानी जाती है)।`
+        : `Moderate air quality (${valueText ?? '—'} US AQI; 50 or lower is cleanest).`;
     case 'FAVOURABLE_AQI':
       return isHi
-        ? `क्षेत्रीय वायु गुणवत्ता कम प्रदूषण स्तर में है (${valueText ?? '—'} US AQI)।`
-        : `Regional air quality is in the lower range (${valueText ?? '—'} US AQI).`;
+        ? `हवा साफ़ श्रेणी में है (${valueText ?? '—'} US AQI)।`
+        : `Air quality is in the cleaner range (${valueText ?? '—'} US AQI).`;
     case 'AQI_STALE':
       return isHi
-        ? 'वायु गुणवत्ता डेटा 90 मिनट से अधिक पुराना हो चुका है।'
+        ? 'हवा की गुणवत्ता का डेटा 90 मिनट से अधिक पुराना हो चुका है।'
         : 'Air-quality data is more than 90 minutes old.';
     case 'AQI_UNAVAILABLE':
       return isHi
-        ? 'इस घंटे के लिए क्षेत्रीय US AQI डेटा उपलब्ध नहीं है।'
-        : 'Regional US AQI data is unavailable for this forecast hour.';
+        ? 'अभी हवा की गुणवत्ता का डेटा उपलब्ध नहीं है।'
+        : 'Air-quality data is unavailable right now.';
     case 'OUTSIDE_COMFORT_RANGE':
       return isHi
         ? `तापमान (${valueText ?? '—'} °C) आपकी चुनी हुई आरामदायक सीमा से बाहर है।`

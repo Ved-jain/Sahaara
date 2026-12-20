@@ -130,3 +130,26 @@ export interface SavedLocationDisplay {
   lon: number;
   source: 'preset' | 'gps' | 'custom';
 }
+
+export interface ApnapanVoiceOption {
+  voiceId: string;
+  name: string;
+  category?: string;
+}
+
+export interface ApnapanStatusResponse {
+  configured: boolean;
+  canClone?: boolean;
+  tier?: string | null;
+  voices?: ApnapanVoiceOption[];
+}
+
+export interface ApnapanCloneResponse {
+  voiceId: string;
+  speakerName: string;
+}
+
+export interface ApnapanSpeakResponse {
+  audioBase64: string;
+  contentType: string;
+}

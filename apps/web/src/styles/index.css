@@ -2,36 +2,41 @@
 
 @theme {
   --font-sans: 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-hi: 'Noto Sans Devanagari', 'Noto Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  --color-canvas: #F5F7FA;
+  /* Uber-Inspired High-Contrast Monochrome System */
+  --color-canvas: #FFFFFF;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #EBF0F6;
-  --color-ink: #0F1E2E;
-  --color-ink-muted: #415368;
-  --color-brand: #124E78;
-  --color-brand-hover: #0D3C5E;
-  --color-brand-soft: #E5F0F8;
-  --color-border: #CBD5E1;
+  --color-surface-subtle: #F3F3F3;
+  --color-ink: #000000;
+  --color-ink-muted: #545454;
+  --color-brand: #000000;
+  --color-brand-hover: #262626;
+  --color-brand-soft: #EFEFEF;
+  --color-sun: #9A4A06;
+  --color-sun-soft: #FFF7EB;
+  --color-border: #E2E2E2;
 
-  --color-favourable-bg: #ECFDF5;
-  --color-favourable-border: #6EE7B7;
-  --color-favourable-ink: #14532D;
-  --color-favourable-badge: #15803D;
+  /* Functional semantic status badges kept crisp on stark white */
+  --color-favourable-bg: #EEF8F2;
+  --color-favourable-border: #B7DFC7;
+  --color-favourable-ink: #0B4A27;
+  --color-favourable-badge: #0E8345;
 
-  --color-caution-bg: #FFFBEB;
-  --color-caution-border: #FCD34D;
-  --color-caution-ink: #78350F;
-  --color-caution-badge: #B45309;
+  --color-caution-bg: #FFF9ED;
+  --color-caution-border: #F2D28B;
+  --color-caution-ink: #663C00;
+  --color-caution-badge: #B25E09;
 
-  --color-consider-bg: #FEF2F2;
-  --color-consider-border: #FCA5A5;
-  --color-consider-ink: #7F1D1D;
-  --color-consider-badge: #B91C1C;
+  --color-consider-bg: #FEF1F2;
+  --color-consider-border: #F4B6BC;
+  --color-consider-ink: #7A091C;
+  --color-consider-badge: #DE1135;
 
-  --color-uncertain-bg: #F1F5F9;
-  --color-uncertain-border: #94A3B8;
-  --color-uncertain-ink: #1E293B;
-  --color-uncertain-badge: #475569;
+  --color-uncertain-bg: #F3F3F3;
+  --color-uncertain-border: #D4D4D4;
+  --color-uncertain-ink: #1F1F1F;
+  --color-uncertain-badge: #545454;
 }
 
 @layer base {
@@ -44,20 +49,29 @@
     scroll-behavior: smooth;
   }
 
+  html[lang='hi'] {
+    font-family: var(--font-hi);
+  }
+
   body {
     margin: 0;
     min-height: 100dvh;
     background-color: var(--color-canvas);
     color: var(--color-ink);
-    line-height: 1.55;
-    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+    line-height: 1.58;
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
-    -webkit-tap-highlight-color: rgba(18, 78, 120, 0.14);
+    -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
   }
 
   html[lang='hi'] body {
-    line-height: 1.65;
+    line-height: 1.72;
+  }
+
+  html[lang='hi'] h1,
+  html[lang='hi'] h2,
+  html[lang='hi'] h3 {
+    line-height: 1.4;
   }
 
   button,
@@ -67,14 +81,18 @@
     touch-action: manipulation;
   }
 
+  :focus {
+    scroll-margin-bottom: 96px;
+  }
+
   :focus-visible {
-    outline: 3px solid var(--color-brand);
+    outline: 3px solid #000000;
     outline-offset: 2px;
   }
 
   ::selection {
-    background-color: #BFD8EC;
-    color: #0F1E2E;
+    background-color: #000000;
+    color: #FFFFFF;
   }
 }
 

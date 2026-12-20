@@ -7,6 +7,9 @@ import {
 import type {
   ApiErrorEnvelope,
   ApiSuccessEnvelope,
+  ApnapanCloneResponse,
+  ApnapanSpeakResponse,
+  ApnapanStatusResponse,
   Coordinates,
   DeviceSession,
   EnvironmentResponse,
@@ -124,14 +127,36 @@ export function createApiClient(options: ApiClientOptions = {}) {
   let onboardingPromise: Promise<DeviceSession> | null = null;
   const inFlightGets = new Map<string, Promise<unknown>>();
 
-  function coalesceGet<T>(key: string, run: () => Promise<T>): Promise<T> {
-    const existing = inFlightGets.get(key) as Promise<T> | undefined;
-    if (existing) return existing;
-    const promise = run().finally(() => {
-      inFlightGets.delete(key);
+  function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (!signal) return promise;
+    if (signal.aborted) {
+      return Promise.reject(new DOMException('Request aborted', 'AbortError'));
+    }
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(new DOMException('Request aborted', 'AbortError'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        value => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(value);
+        },
+        error => {
+          signal.removeEventListener('abort', onAbort);
+          reject(error);
+        },
+      );
     });
-    inFlightGets.set(key, promise);
-    return promise;
+  }
+
+  function coalesceGet<T>(key: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    let existing = inFlightGets.get(key) as Promise<T> | undefined;
+    if (!existing) {
+      existing = run().finally(() => {
+        inFlightGets.delete(key);
+      });
+      inFlightGets.set(key, existing);
+    }
+    return raceAbort(existing, signal);
   }
 
   function hasValidSession(session: DeviceSession | null): session is DeviceSession {
@@ -218,7 +243,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
       const session = await ensureSession(signal);
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${session.token}`);
-      if (init.body && !headers.has('Content-Type')) {
+      if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
       }
 
@@ -256,8 +281,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     async getPreferences(signal?: AbortSignal): Promise<Preferences> {
       return coalesceGet('GET:/preferences', () =>
-        authorizedRequest<Preferences>('/preferences', { method: 'GET' }, signal),
-      );
+        authorizedRequest<Preferences>('/preferences', { method: 'GET' }),
+      signal);
     },
 
     async updatePreferences(
@@ -296,8 +321,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
         : '';
       const path = `/environment${search}`;
       return coalesceGet(`GET:${path}`, () =>
-        authorizedRequest<EnvironmentResponse>(path, { method: 'GET' }, signal),
-      );
+        authorizedRequest<EnvironmentResponse>(path, { method: 'GET' }),
+      signal);
     },
 
     async getVoice(
@@ -308,7 +333,51 @@ export function createApiClient(options: ApiClientOptions = {}) {
       const query = new URLSearchParams({ lang: language });
       const path = `/voice/${encodeURIComponent(templateId)}?${query}`;
       return coalesceGet(`GET:${path}`, () =>
-        authorizedRequest<VoiceResponse>(path, { method: 'GET' }, signal),
+        authorizedRequest<VoiceResponse>(path, { method: 'GET' }),
+      signal);
+    },
+
+    async getApnapanStatus(signal?: AbortSignal): Promise<ApnapanStatusResponse> {
+      return coalesceGet('GET:/apnapan/status', () =>
+        authorizedRequest<ApnapanStatusResponse>('/apnapan/status', { method: 'GET' }),
+      signal);
+    },
+
+    async cloneApnapanVoice(
+      sample: Blob,
+      speakerName: string,
+      signal?: AbortSignal,
+    ): Promise<ApnapanCloneResponse> {
+      const form = new FormData();
+      form.append('name', speakerName.trim() || 'Family');
+      const ext = sample.type.includes('wav')
+        ? 'wav'
+        : sample.type.includes('mp4')
+          ? 'm4a'
+          : sample.type.includes('mpeg')
+            ? 'mp3'
+            : 'webm';
+      form.append('file', sample, `apnapan-sample.${ext}`);
+      return authorizedRequest<ApnapanCloneResponse>(
+        '/apnapan/clone',
+        { method: 'POST', body: form },
+        signal,
+      );
+    },
+
+    async speakApnapan(
+      voiceId: string,
+      text: string,
+      language: Language,
+      signal?: AbortSignal,
+    ): Promise<ApnapanSpeakResponse> {
+      return authorizedRequest<ApnapanSpeakResponse>(
+        '/apnapan/speak',
+        {
+          method: 'POST',
+          body: JSON.stringify({ voiceId, text, language }),
+        },
+        signal,
       );
     },
   };

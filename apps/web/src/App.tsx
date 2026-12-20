@@ -1,5 +1,6 @@
 import { compareUpcomingHour } from '../../../packages/core/src/index';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { fetchAirQualityBaseline, type AirBaseline } from './api/baseline';
 import {
   ApiClientError,
@@ -17,20 +18,31 @@ import type {
   VoiceTemplateId,
 } from './api/types';
 import { AdvisoryCard } from './components/AdvisoryCard';
-import { EnvironmentMetrics } from './components/EnvironmentMetrics';
-import { FreshnessAndSources } from './components/FreshnessAndSources';
+import { ApnapanStudio } from './components/ApnapanStudio';
+import { BottomTabs, type AppTab } from './components/BottomTabs';
+import { DemoActiveBanner, DemoPreviewBar } from './components/DemoPreviewBar';
+import { EnvironmentDepthCard } from './components/EnvironmentDepthCard';
+import { FamilyPanel, type FamilyLink } from './components/FamilyPanel';
+import { GroundTruthCheck } from './components/GroundTruthCheck';
 import { HeaderBar } from './components/HeaderBar';
+import { HistoricalReplayPanel } from './components/HistoricalReplayPanel';
 import { HourlyOutlook } from './components/HourlyOutlook';
 import { LocationPanel } from './components/LocationPanel';
 import { PreferencesPanel } from './components/PreferencesPanel';
-import { WalkingZone } from './components/WalkingZone';
-import { FamilyPanel } from './components/FamilyPanel';
-import { HistoricalReplayPanel } from './components/HistoricalReplayPanel';
-import type { FamilyLink } from './components/FamilyPanel';
 import { DashboardSkeleton, ErrorBanner } from './components/StatusFeedback';
-import { WalkingWindowCard } from './components/WalkingWindowCard';
+import { TechnicalDetailsDrawer } from './components/TechnicalDetailsDrawer';
+import { WalkingZone } from './components/WalkingZone';
+import { WhereAndWhenCard } from './components/WhereAndWhenCard';
+import { buildDemoScenario, type DemoScenarioId } from './data/demoScenarios';
+import { suggestSaferDelhiColonies } from './data/delhiColonies';
 import { CITY_PRESETS, type CityPreset } from './data/presets';
 import { TRANSLATIONS, type Translations } from './i18n/translations';
+import {
+  buildSpokenGuidanceText,
+  deriveElderPrecautions,
+  loadApnapanProfile,
+  type ApnapanProfile,
+} from './utils/apnapanVoice';
 import { isSourceFresh, roundCoarseCoordinate } from './utils/format';
 import {
   loadSavedLocationDisplay,
@@ -100,7 +112,10 @@ export interface AppProps {
 
 export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {}) {
   const client = useMemo(() => injectedClient ?? createApiClient(), [injectedClient]);
-  const familyClient = useMemo(() => createApiClient({ baseUrl: client.baseUrl, role: 'family' }), [client.baseUrl]);
+  const familyClient = useMemo(
+    () => createApiClient({ baseUrl: client.baseUrl, role: 'family' }),
+    [client.baseUrl],
+  );
   const [familyLinks, setFamilyLinks] = useState<FamilyLink[]>([]);
   const loadBaselineFn = useMemo(
     () =>
@@ -109,6 +124,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
     [fetchBaseline],
   );
 
+  const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [language, setLanguage] = useState<Language>(() => loadStoredLanguage() ?? 'hi');
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [selectedLocation, setSelectedLocation] = useState<SavedLocationDisplay | null>(() =>
@@ -127,9 +143,14 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   const [baseline, setBaseline] = useState<AirBaseline | null>(null);
 
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsSavedMessage, setPrefsSavedMessage] = useState<string | null>(null);
   const [prefsSaveError, setPrefsSaveError] = useState<string | null>(null);
+  const [demoScenario, setDemoScenario] = useState<DemoScenarioId>('live');
+  const [apnapanProfile, setApnapanProfile] = useState<ApnapanProfile | null>(() =>
+    loadApnapanProfile(),
+  );
 
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -216,7 +237,6 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
     [client, fetchVoice, refreshBaseline],
   );
 
-  // Initial bootstrap: read server preferences and restore previous location if present
   useEffect(() => {
     let active = true;
 
@@ -250,7 +270,6 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
           }
           await loadEnvironment();
         } else if (storedLocation) {
-          // Local dev store resets on restart; seamlessly re-sync previously selected location
           const updated = await client.updatePreferences(
             {
               language: initialLang,
@@ -285,6 +304,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   }, [client, loadEnvironment]);
 
   async function applyLocation(display: SavedLocationDisplay, nextTimeZone?: string) {
+    setDemoScenario('live');
     setSelectedLocation(display);
     saveLocationDisplay(display);
     setPickerOpen(false);
@@ -374,26 +394,113 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   }
 
   function handleRefresh() {
+    setDemoScenario('live');
     if (!selectedLocation) return;
     void loadEnvironment();
   }
 
   function handleOpenPreferencesFromWindow() {
+    setActiveTab('settings');
     setPrefsOpen(true);
     window.setTimeout(() => {
-      document.getElementById('walk-preferences-section')?.scrollIntoView({ behavior: 'smooth' });
+      document.getElementById('walk-preferences-section')?.scrollIntoView?.({ behavior: 'smooth' });
     }, 50);
   }
 
-  const weatherFresh = environment
-    ? isSourceFresh(environment.snapshot.weatherFetchedAt, nowMs, environment.snapshot.mode)
+  function handleSelectColony(coords: Coordinates, labelEn: string, labelHi: string) {
+    void applyLocation(
+      {
+        labelEn,
+        labelHi,
+        lat: roundCoarseCoordinate(coords.lat),
+        lon: roundCoarseCoordinate(coords.lon),
+        source: 'preset',
+      },
+      'Asia/Kolkata',
+    );
+  }
+
+  const demoBundle = useMemo(
+    () => (demoScenario === 'live' ? null : buildDemoScenario(demoScenario, language, nowMs)),
+    [demoScenario, language, nowMs],
+  );
+  const displayedEnv = demoBundle ? demoBundle.environment : environment;
+  const displayedVoice = demoBundle ? demoBundle.voice : voice;
+  const displayedBaseline = demoBundle ? demoBundle.baseline : baseline;
+  const displayedNowMs = demoBundle ? demoBundle.demoNowMs : nowMs;
+
+  const weatherFresh = displayedEnv
+    ? isSourceFresh(displayedEnv.snapshot.weatherFetchedAt, displayedNowMs, displayedEnv.snapshot.mode)
     : false;
-  const airFresh = environment
-    ? isSourceFresh(environment.snapshot.airFetchedAt, nowMs, environment.snapshot.mode)
+  const airFresh = displayedEnv
+    ? isSourceFresh(displayedEnv.snapshot.airFetchedAt, displayedNowMs, displayedEnv.snapshot.mode)
     : false;
 
+  const weatherStale = Boolean(
+    displayedEnv &&
+      displayedEnv.snapshot.weatherFetchedAt !== null &&
+      !isSourceFresh(displayedEnv.snapshot.weatherFetchedAt, displayedNowMs, displayedEnv.snapshot.mode),
+  );
+  const airStale = Boolean(
+    displayedEnv &&
+      displayedEnv.snapshot.airFetchedAt !== null &&
+      !isSourceFresh(displayedEnv.snapshot.airFetchedAt, displayedNowMs, displayedEnv.snapshot.mode),
+  );
+  const partialSource = Boolean(
+    displayedEnv &&
+      (displayedEnv.snapshot.weatherFetchedAt === null) !==
+        (displayedEnv.snapshot.airFetchedAt === null),
+  );
+
+  const colonySuggestions = useMemo(
+    () =>
+      suggestSaferDelhiColonies(
+        selectedLocation ? { lat: selectedLocation.lat, lon: selectedLocation.lon } : null,
+        language,
+        3,
+      ),
+    [selectedLocation, language],
+  );
+
+  const precautions = useMemo(
+    () =>
+      displayedEnv
+        ? deriveElderPrecautions(displayedEnv, weatherFresh, airFresh, colonySuggestions, language)
+        : [],
+    [displayedEnv, weatherFresh, airFresh, colonySuggestions, language],
+  );
+
+  const spokenCommandText = useMemo(
+    () =>
+      displayedVoice?.text
+        ? buildSpokenGuidanceText(displayedVoice.text, apnapanProfile, precautions, language)
+        : null,
+    [displayedVoice?.text, apnapanProfile, precautions, language],
+  );
+
+  const comparison = useMemo(() => {
+    if (!displayedEnv) return null;
+    return displayedEnv.relativeForecast === undefined
+      ? compareUpcomingHour(
+          displayedEnv.snapshot,
+          displayedEnv.current,
+          displayedNowMs,
+          preferences.comfort,
+        )
+      : displayedEnv.relativeForecast;
+  }, [displayedEnv, displayedNowMs, preferences.comfort]);
+
+  const moreDetailsLabel =
+    language === 'hi'
+      ? moreDetailsOpen
+        ? 'अतिरिक्त मौसम डेटा छुपाएं'
+        : 'अधिक मौसम डेटा व घंटेवार अनुमान देखें'
+      : moreDetailsOpen
+        ? 'Hide detailed weather data & sources'
+        : 'More weather details & hourly view';
+
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
+    <div className="min-h-dvh bg-canvas pb-24 text-ink">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-brand focus:px-4 focus:py-3 focus:text-base focus:font-bold focus:text-white"
@@ -404,114 +511,223 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
       <HeaderBar language={language} t={t} onLanguageChange={handleLanguageChange} />
 
       <main id="main-content" className="mx-auto max-w-[540px] space-y-4 px-4 py-4">
-        <LocationPanel
-          language={language}
-          t={t}
-          selectedLocation={selectedLocation}
-          cellKey={environment?.snapshot.cellKey}
-          pickerOpen={pickerOpen}
-          isLoadingEnvironment={loadingEnv || bootstrapping}
-          onTogglePicker={() => setPickerOpen(open => !open)}
-          onSelectPreset={handleSelectPreset}
-          onSelectCoordinates={handleSelectCoordinates}
-          onRefresh={handleRefresh}
-        />
-
-        {envError ? (
-          <ErrorBanner message={envError} t={t} onRetry={handleRefresh} />
-        ) : null}
-
-        {(bootstrapping || (loadingEnv && !environment)) && selectedLocation && !envError ? (
-          <DashboardSkeleton message={t.loadingEnvironment} />
-        ) : null}
-
-        {environment ? (
+        {activeTab === 'today' ? (
           <>
-            <AdvisoryCard
-              advisory={environment.advisory}
+            <LocationPanel
               language={language}
               t={t}
-              voice={voice}
-              voiceLoading={voiceLoading}
-              voiceFetchError={voiceFetchError}
-              onRefreshVoice={() => fetchVoice(environment.voiceTemplateId, language)}
+              selectedLocation={selectedLocation}
+              pickerOpen={pickerOpen}
+              isLoadingEnvironment={loadingEnv || bootstrapping}
+              onTogglePicker={() => setPickerOpen(open => !open)}
+              onSelectPreset={handleSelectPreset}
+              onSelectCoordinates={handleSelectCoordinates}
+              onRefresh={handleRefresh}
             />
 
-            <WalkingWindowCard
-              windowResult={environment.window}
-              advisoryStatus={environment.advisory.status}
-              comparison={environment.relativeForecast === undefined
-                ? compareUpcomingHour(environment.snapshot, environment.current, nowMs, preferences.comfort)
-                : environment.relativeForecast}
-              now={nowMs}
-              weatherFresh={weatherFresh}
-              airFresh={airFresh}
-              timeZone={preferences.timeZone}
-              durationMinutes={preferences.durationMinutes}
-              language={language}
-              t={t}
-              onOpenPreferences={handleOpenPreferencesFromWindow}
-            />
+            {envError && demoScenario === 'live' ? (
+              <ErrorBanner message={envError} t={t} onRetry={handleRefresh} />
+            ) : null}
 
-            <HourlyOutlook
-              hours={environment.snapshot.hours}
-              validAt={environment.advisory.validAt}
-              windowResult={environment.window}
-              comfort={preferences.comfort}
-              weatherFresh={weatherFresh}
-              airFresh={airFresh}
-              timeZone={preferences.timeZone}
-              language={language}
-              t={t}
-            />
+            {(bootstrapping || (loadingEnv && !environment)) &&
+            selectedLocation &&
+            !envError &&
+            demoScenario === 'live' ? (
+              <DashboardSkeleton message={t.loadingEnvironment} />
+            ) : null}
 
-            <EnvironmentMetrics
-              current={environment.current}
-              advisory={environment.advisory}
-              baseline={baseline}
-              comfort={preferences.comfort}
-              weatherFresh={weatherFresh}
-              airFresh={airFresh}
-              language={language}
-              t={t}
-            />
+            {displayedEnv ? (
+              <>
+                {demoScenario !== 'live' ? (
+                  <DemoActiveBanner
+                    t={t}
+                    onExit={() => {
+                      setDemoScenario('live');
+                      setNowMs(Date.now());
+                    }}
+                  />
+                ) : null}
 
-            <FreshnessAndSources
-              snapshot={environment.snapshot}
-              advisory={environment.advisory}
-              timeZone={preferences.timeZone}
+                {weatherStale || airStale ? (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-xl border border-caution-border bg-caution-bg px-4 py-3 text-base font-medium text-caution-ink"
+                  >
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>{t.staleWarningBanner}</span>
+                  </div>
+                ) : null}
+
+                {partialSource ? (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-xl border border-uncertain-border bg-uncertain-bg px-4 py-3 text-base font-medium text-uncertain-ink"
+                  >
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>{t.partialSourceBanner}</span>
+                  </div>
+                ) : null}
+
+                <AdvisoryCard
+                  advisory={displayedEnv.advisory}
+                  current={displayedEnv.current}
+                  weatherFresh={weatherFresh}
+                  airFresh={airFresh}
+                  precautions={precautions}
+                  spokenCommandText={spokenCommandText}
+                  apnapan={apnapanProfile}
+                  client={client}
+                  language={language}
+                  t={t}
+                  voice={displayedVoice}
+                  voiceLoading={demoScenario === 'live' ? voiceLoading : false}
+                  voiceFetchError={demoScenario === 'live' ? voiceFetchError : null}
+                  onRefreshVoice={() => fetchVoice(displayedEnv.voiceTemplateId, language)}
+                />
+
+                <WhereAndWhenCard
+                  windowResult={displayedEnv.window}
+                  advisoryStatus={displayedEnv.advisory.status}
+                  comparison={comparison}
+                  colonies={colonySuggestions}
+                  visibilityM={displayedEnv.current?.visibilityM}
+                  weatherFresh={weatherFresh}
+                  timeZone={preferences.timeZone}
+                  durationMinutes={preferences.durationMinutes}
+                  language={language}
+                  t={t}
+                  onSelectColony={handleSelectColony}
+                  onOpenPreferences={handleOpenPreferencesFromWindow}
+                />
+
+                <section className="rounded-2xl border border-border bg-surface p-4">
+                  <button
+                    type="button"
+                    aria-expanded={moreDetailsOpen}
+                    onClick={() => setMoreDetailsOpen(open => !open)}
+                    className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-2 text-left text-base font-bold text-ink hover:bg-surface-subtle"
+                  >
+                    <span>{moreDetailsLabel}</span>
+                    {moreDetailsOpen ? (
+                      <ChevronUp className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    )}
+                  </button>
+
+                  {moreDetailsOpen ? (
+                    <div className="mt-4 space-y-4 border-t border-border pt-4">
+                      <EnvironmentDepthCard
+                        current={displayedEnv.current}
+                        baseline={displayedBaseline}
+                        comfort={preferences.comfort}
+                        weatherFresh={weatherFresh}
+                        airFresh={airFresh}
+                        language={language}
+                        t={t}
+                      />
+
+                      <HourlyOutlook
+                        hours={displayedEnv.snapshot.hours}
+                        validAt={displayedEnv.advisory.validAt}
+                        windowResult={displayedEnv.window}
+                        comfort={preferences.comfort}
+                        weatherFresh={weatherFresh}
+                        airFresh={airFresh}
+                        timeZone={preferences.timeZone}
+                        language={language}
+                        t={t}
+                      />
+
+                      <GroundTruthCheck timeZone={preferences.timeZone} language={language} t={t} />
+
+                      <TechnicalDetailsDrawer
+                        snapshot={displayedEnv.snapshot}
+                        current={displayedEnv.current}
+                        advisory={displayedEnv.advisory}
+                        baseline={displayedBaseline}
+                        timeZone={preferences.timeZone}
+                        language={language}
+                        t={t}
+                        nowMs={displayedNowMs}
+                      />
+                    </div>
+                  ) : null}
+                </section>
+              </>
+            ) : null}
+          </>
+        ) : null}
+
+        {activeTab === 'walk' ? (
+          <>
+            <WalkingZone language={language} client={client} familyLinks={familyLinks} />
+            <HistoricalReplayPanel client={client} language={language} />
+          </>
+        ) : null}
+
+        {activeTab === 'family' ? (
+          <>
+            <ApnapanStudio
               language={language}
-              t={t}
-              nowMs={nowMs}
+              client={client}
+              mode="onboarding"
+              onOpenSettings={() => setActiveTab('settings')}
+              onProfileChange={setApnapanProfile}
+            />
+            <FamilyPanel
+              language={language}
+              adult={client}
+              family={familyClient}
+              onAdultLinks={setFamilyLinks}
             />
           </>
         ) : null}
 
-        <WalkingZone language={language} client={client} familyLinks={familyLinks} />
-        <FamilyPanel language={language} adult={client} family={familyClient} onAdultLinks={setFamilyLinks} />
-        <HistoricalReplayPanel client={client} language={language} />
+        {activeTab === 'settings' ? (
+          <>
+            <ApnapanStudio
+              language={language}
+              client={client}
+              mode="settings"
+              onProfileChange={setApnapanProfile}
+            />
 
-        {selectedLocation ? (
-          <PreferencesPanel
-            preferences={preferences}
-            t={t}
-            open={prefsOpen}
-            saving={savingPrefs}
-            savedMessage={prefsSavedMessage}
-            saveError={prefsSaveError}
-            onToggleOpen={() => {
-              setPrefsOpen(open => !open);
-              setPrefsSavedMessage(null);
-              setPrefsSaveError(null);
-            }}
-            onSave={handleSavePreferences}
-          />
+            {selectedLocation ? (
+              <PreferencesPanel
+                preferences={preferences}
+                t={t}
+                open={prefsOpen}
+                saving={savingPrefs}
+                savedMessage={prefsSavedMessage}
+                saveError={prefsSaveError}
+                onToggleOpen={() => {
+                  setPrefsOpen(open => !open);
+                  setPrefsSavedMessage(null);
+                  setPrefsSaveError(null);
+                }}
+                onSave={handleSavePreferences}
+              />
+            ) : null}
+
+            <DemoPreviewBar
+              scenario={demoScenario}
+              t={t}
+              onChange={next => {
+                setDemoScenario(next);
+                setNowMs(Date.now());
+                setActiveTab('today');
+              }}
+            />
+          </>
         ) : null}
       </main>
 
-      <footer className="mx-auto max-w-[540px] px-4 pb-6 pt-2 text-center text-sm text-ink-muted">
+      <footer className="mx-auto max-w-[540px] px-4 pb-6 pt-1 text-center text-sm text-ink-muted">
         <p>{t.footerScopeNote}</p>
       </footer>
+
+      <BottomTabs activeTab={activeTab} t={t} onSelectTab={setActiveTab} />
     </div>
   );
 }

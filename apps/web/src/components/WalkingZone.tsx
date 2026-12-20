@@ -1,4 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  LocateFixed,
+  MapPinCheck,
+  Play,
+  Square,
+  Volume2,
+} from 'lucide-react';
 import { startWalk, updateWalk, validZone } from '../../../../packages/core/src/geofence';
 import type { WalkZone } from '../../../../packages/core/src/geofence';
 import type { Language } from '../api/types';
@@ -8,6 +18,7 @@ import { departureText, walkCopy } from './walkCopy';
 import { useSharedWalk } from '../hooks/useSharedWalk';
 import type { SahaaraApiClient } from '../api/client';
 import type { FamilyLink } from './FamilyPanel';
+import { loadWeeklyWalkCount, recordCompletedWalk } from '../utils/weatherInsights';
 
 const zoneKey = 'sahaara.walkZone';
 const demoZone: WalkZone = { lat: 28.6, lon: 77.2, radiusM: 150 };
@@ -24,9 +35,14 @@ const demoSamples = [
   { second: 90, metres: 35, accuracyM: 8 },
 ];
 
-const inputClass = 'min-h-12 w-full rounded-xl border border-border bg-canvas px-3 text-base';
-const secondary = 'min-h-12 rounded-xl border border-border bg-surface px-4 py-2 font-bold text-ink';
-const primary = 'min-h-12 rounded-xl bg-brand px-4 py-2 font-bold text-white disabled:opacity-50';
+const RADIUS_PRESETS = [100, 150, 300] as const;
+
+const inputClass =
+  'mt-1 min-h-12 w-full rounded-xl border border-border bg-surface px-3.5 text-base font-normal text-ink';
+const secondary =
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-base font-bold text-ink hover:bg-surface-subtle disabled:opacity-50';
+const primary =
+  'inline-flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-5 py-3 text-lg font-bold text-white hover:bg-brand-hover disabled:opacity-50';
 
 function loadZone(): WalkZone | null {
   try {
@@ -37,29 +53,84 @@ function loadZone(): WalkZone | null {
   }
 }
 
-export function WalkingZone({ language, client, familyLinks = [] }: {
-  language: Language; client?: SahaaraApiClient; familyLinks?: FamilyLink[];
+export function WalkingZone({
+  language,
+  client,
+  familyLinks = [],
+}: {
+  language: Language;
+  client?: SahaaraApiClient;
+  familyLinks?: FamilyLink[];
 }) {
+  const hi = language === 'hi';
   const t = walkCopy[language];
   const [linkId, setLinkId] = useState('');
   const { condition, start: startSharing, send, end } = useSharedWalk(client);
   const activeLinks = familyLinks.filter(link => link.state === 'active');
   const selectedLink = activeLinks.find(link => link.id === linkId);
-  const sharingCopy = language === 'hi' ? {
-    label: 'इस सैर की स्थिति साझा करें', private: 'निजी सैर', note: 'साझा सैर की GPS जानकारी सर्वर पर जाँची जाती है। परिवार को केवल सैर की स्थिति और अनुमत सूचनाएँ दिखती हैं।',
-    starting: 'साझाकरण शुरू हो रहा है…', sharing: 'परिवार के साथ साझा हो रहा है',
-    paused: 'साझाकरण रुका है', ending: 'साझाकरण बंद हो रहा है…',
-    error: 'साझाकरण की पुष्टि नहीं हुई। दोबारा बंद करने की कोशिश करें।', stop: 'साझाकरण बंद करें',
-  } : {
-    label: 'Share this walk’s status', private: 'Private walk', note: 'For a shared walk, the server checks GPS fixes in memory. Your family sees status and permitted alerts.',
-    starting: 'Starting sharing…', sharing: 'Sharing with family', paused: 'Sharing paused',
-    ending: 'Ending sharing…', error: 'Sharing could not be confirmed. You can retry stopping it.', stop: 'Stop sharing',
-  };
+
+  const sharingCopy = hi
+    ? {
+        label: 'इस सैर की स्थिति परिवार को दिखाएं',
+        private: 'केवल मेरे फ़ोन पर (निजी सैर)',
+        note: 'साझा करने पर परिवार को केवल सुरक्षित स्थिति दिखती है।',
+        starting: 'साझाकरण शुरू हो रहा है…',
+        sharing: 'परिवार के साथ स्थिति साझा हो रही है',
+        paused: 'साझाकरण रुका है',
+        ending: 'साझाकरण बंद हो रहा है…',
+        error: 'साझाकरण बंद करने में समस्या आई। फिर कोशिश करें।',
+        stop: 'साझाकरण बंद करें',
+      }
+    : {
+        label: 'Share walk status with family',
+        private: 'Private walk (only on this phone)',
+        note: 'Only your park status and allowed alerts are shared with linked family.',
+        starting: 'Starting sharing…',
+        sharing: 'Sharing live status with family',
+        paused: 'Sharing paused',
+        ending: 'Ending sharing…',
+        error: 'Sharing could not be confirmed. You can retry stopping it.',
+        stop: 'Stop sharing',
+      };
+
+  const elderCopy = hi
+    ? {
+        readyTitle: (r: number) => `सैर का पार्क तैयार है (${r} मीटर दायरा)`,
+        notReadyTitle: 'अभी सैर का पार्क सेट नहीं है',
+        notReadyDesc: 'जब आप अपने पार्क या घर के पास हों, तो नीचे बटन दबाकर जगह सहेजें।',
+        radiusChipsLabel: 'सैर क्षेत्र का आकार चुनें',
+        radiusNames: { 100: '100 मी · छोटा पार्क', 150: '150 मी · सामान्य पार्क', 300: '300 मी · बड़ा मैदान' },
+        setHereNow: 'अभी की जगह को अपना पार्क बनाएं',
+        toolsToggleShow: 'अभ्यास सैर और हाथ से निर्देशांक भरें',
+        toolsToggleHide: 'अभ्यास व निर्देशांक छुपाएं',
+        weeklyBadge: (count: number) => `इस सप्ताह सैर: ${count}`,
+        safeReturnBanner: (count: number) =>
+          `सैर पूरी हुई — सुरक्षित घर वापसी दर्ज की गई (इस सप्ताह ${count} बार)।`,
+      }
+    : {
+        readyTitle: (r: number) => `Your walking park is ready (${r} m circle)`,
+        notReadyTitle: 'No walking park saved yet',
+        notReadyDesc: 'Stand near your usual park or street and tap once below to save it.',
+        radiusChipsLabel: 'Park area size',
+        radiusNames: { 100: '100 m · Small park', 150: '150 m · Standard park', 300: '300 m · Large ground' },
+        setHereNow: 'Save where I am as my park',
+        toolsToggleShow: 'Manual coordinates & practice walk',
+        toolsToggleHide: 'Hide manual & practice tools',
+        weeklyBadge: (count: number) => `Walks this week: ${count}`,
+        safeReturnBanner: (count: number) =>
+          `Walk finished — safe return logged (${count} walk${count === 1 ? '' : 's'} this week).`,
+      };
+
   const [zone, setZone] = useState(loadZone);
+  const [weeklyWalks, setWeeklyWalks] = useState(() => loadWeeklyWalkCount());
+  const [returnedSafely, setReturnedSafely] = useState(false);
   const [lat, setLat] = useState(zone ? String(zone.lat) : '');
   const [lon, setLon] = useState(zone ? String(zone.lon) : '');
   const [radius, setRadius] = useState(String(zone?.radiusM ?? 150));
-  const [formNotice, setFormNotice] = useState<'saved' | 'invalid' | 'permission' | 'unavailable' | 'unsupported' | 'sessionOnly' | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [formNotice, setFormNotice] = useState<
+    'saved' | 'invalid' | 'permission' | 'unavailable' | 'unsupported' | 'sessionOnly' | null
+  >(null);
   const [locating, setLocating] = useState(false);
   const [walk, setWalk] = useState<RunningWalk | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -78,12 +149,23 @@ export function WalkingZone({ language, client, familyLinks = [] }: {
     });
   }, []);
 
-  const updateLive = useCallback((event: WalkEvent) => {
-    send(event);
-    update(event);
-  }, [send, update]);
-  const finish = useCallback(() => updateLive({ type: 'stop', now: Date.now() }), [updateLive]);
-  const { issue, awake } = useForegroundWalk(running && walk?.mode === 'real' ? walk.zone : null, finish, updateLive);
+  const updateLive = useCallback(
+    (event: WalkEvent) => {
+      send(event);
+      update(event);
+    },
+    [send, update],
+  );
+  const finish = useCallback(() => {
+    updateLive({ type: 'stop', now: Date.now() });
+    setWeeklyWalks(recordCompletedWalk());
+    setReturnedSafely(true);
+  }, [updateLive]);
+  const { issue, awake } = useForegroundWalk(
+    running && walk?.mode === 'real' ? walk.zone : null,
+    finish,
+    updateLive,
+  );
 
   useEffect(() => {
     if (!running || walk?.mode !== 'real') return;
@@ -99,7 +181,9 @@ export function WalkingZone({ language, client, familyLinks = [] }: {
 
   const speak = useCallback(() => {
     const speech = window.speechSynthesis;
-    const voice = speech?.getVoices().find(voice => voice.lang.toLowerCase().split('-')[0] === language && voice.localService);
+    const voice = speech
+      ?.getVoices()
+      .find(v => v.lang.toLowerCase().split('-')[0] === language && v.localService);
     if (!voice || typeof SpeechSynthesisUtterance === 'undefined') {
       setAudioError(true);
       return;
@@ -148,13 +232,15 @@ export function WalkingZone({ language, client, familyLinks = [] }: {
     };
   }, [running]);
 
-  function saveZone() {
-    const candidate = { lat: Number(lat), lon: Number(lon), radiusM: Number(radius) };
-    if (!lat.trim() || !lon.trim() || !validZone(candidate)) {
+  function commitZone(candidate: WalkZone) {
+    if (!validZone(candidate)) {
       setFormNotice('invalid');
       return;
     }
     setZone(candidate);
+    setLat(String(candidate.lat));
+    setLon(String(candidate.lon));
+    setRadius(String(candidate.radiusM));
     try {
       localStorage.setItem(zoneKey, JSON.stringify(candidate));
       setFormNotice('saved');
@@ -163,32 +249,56 @@ export function WalkingZone({ language, client, familyLinks = [] }: {
     }
   }
 
-  function locate() {
+  function saveZone() {
+    if (!lat.trim() || !lon.trim()) {
+      setFormNotice('invalid');
+      return;
+    }
+    commitZone({ lat: Number(lat), lon: Number(lon), radiusM: Number(radius) });
+  }
+
+  function locateAndSave() {
     if (!navigator.geolocation || !window.isSecureContext) {
       setFormNotice('unsupported');
       return;
     }
     setFormNotice(null);
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(position => {
-      setLat(position.coords.latitude.toFixed(6));
-      setLon(position.coords.longitude.toFixed(6));
-      setLocating(false);
-    }, error => {
-      setFormNotice(error.code === 1 ? 'permission' : 'unavailable');
-      setLocating(false);
-    }, { maximumAge: 0, timeout: 15_000 });
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        const nextLat = Number(position.coords.latitude.toFixed(6));
+        const nextLon = Number(position.coords.longitude.toFixed(6));
+        const chosenRadius = Number(radius) || 150;
+        commitZone({ lat: nextLat, lon: nextLon, radiusM: chosenRadius });
+        setLocating(false);
+      },
+      error => {
+        setFormNotice(error.code === 1 ? 'permission' : 'unavailable');
+        setLocating(false);
+      },
+      { maximumAge: 0, timeout: 15_000 },
+    );
+  }
+
+  function selectRadiusPreset(nextRadius: number) {
+    setRadius(String(nextRadius));
+    if (zone) {
+      commitZone({ ...zone, radiusM: nextRadius });
+    }
   }
 
   async function start(mode: RunningWalk['mode']) {
     const activeZone = mode === 'simulation' ? demoZone : zone;
     if (!activeZone) return;
-    if (mode === 'real' && selectedLink && !await startSharing(selectedLink.id, activeZone)) return;
+    if (mode === 'real' && selectedLink && !(await startSharing(selectedLink.id, activeZone))) {
+      return;
+    }
     setLinkId('');
     announced.current = 0;
     window.speechSynthesis?.getVoices();
     setFormNotice(null);
     setAudioError(false);
+    setReturnedSafely(false);
     setElapsedMs(0);
     setDemoIndex(0);
     setWalk({ zone: activeZone, mode, state: startWalk(Date.now()) });
@@ -203,101 +313,378 @@ export function WalkingZone({ language, client, familyLinks = [] }: {
     }
     const at = walk.state.startedAt + sample.second * 1000;
     setElapsedMs(sample.second * 1000);
-    update({ type: 'sample', now: at, fix: {
-      lat: demoZone.lat + sample.metres / 111_195, lon: demoZone.lon,
-      accuracyM: sample.accuracyM, at,
-    } });
+    update({
+      type: 'sample',
+      now: at,
+      fix: {
+        lat: demoZone.lat + sample.metres / 111_195,
+        lon: demoZone.lon,
+        accuracyM: sample.accuracyM,
+        at,
+      },
+    });
     setDemoIndex(index => index + 1);
   }
 
   const state = walk?.state;
   const realIssue = walk?.mode === 'real' ? issue : null;
-  const notice = formNotice === 'sessionOnly'
-    ? (language === 'hi' ? 'क्षेत्र इस पेज के लिए सहेजा गया है।' : 'Zone saved for this page.')
-    : formNotice ? t[formNotice] : null;
+  const notice =
+    formNotice === 'sessionOnly'
+      ? hi
+        ? 'क्षेत्र इस पेज के लिए सहेजा गया है।'
+        : 'Zone saved for this page.'
+      : formNotice
+        ? t[formNotice]
+        : null;
   const mins = Math.floor(elapsedMs / 60_000);
   const seconds = Math.floor(elapsedMs / 1000) % 60;
 
   return (
-    <section aria-labelledby="walking-zone" className="space-y-4 rounded-2xl border border-border bg-surface p-5">
-      <h2 id="walking-zone" className="text-xl font-bold">{t.heading}</h2>
-      {!running && (
-        <>
-          <p>{t.setup}</p>
-          <form className="space-y-3" onSubmit={event => { event.preventDefault(); saveZone(); }}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="font-semibold">{t.latitude}<input className={inputClass} value={lat}
-                onChange={event => setLat(event.target.value)} type="number" step="any" min="-90" max="90" required /></label>
-              <label className="font-semibold">{t.longitude}<input className={inputClass} value={lon}
-                onChange={event => setLon(event.target.value)} type="number" step="any" min="-180" max="180" required /></label>
+    <section
+      aria-labelledby="walking-zone"
+      className="space-y-4 rounded-2xl border border-border bg-surface p-5"
+    >
+      <div className="flex items-start gap-3">
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+            zone ? 'bg-favourable-bg text-favourable-badge' : 'bg-brand-soft text-brand'
+          }`}
+          aria-hidden="true"
+        >
+          <MapPinCheck className="h-6 w-6" strokeWidth={2.2} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="walking-zone" className="text-xl font-bold text-ink">
+              {t.heading}
+            </h2>
+            {weeklyWalks > 0 ? (
+              <span className="rounded-full border border-favourable-border bg-favourable-bg px-3 py-0.5 text-sm font-bold text-favourable-ink">
+                {elderCopy.weeklyBadge(weeklyWalks)}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-base font-semibold text-ink-muted">
+            {zone ? elderCopy.readyTitle(zone.radiusM) : elderCopy.notReadyTitle}
+          </p>
+        </div>
+      </div>
+
+      {returnedSafely && !running ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-favourable-border bg-favourable-bg px-4 py-3 text-base font-semibold text-favourable-ink"
+        >
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>{elderCopy.safeReturnBanner(weeklyWalks)}</span>
+        </div>
+      ) : null}
+
+      {!running ? (
+        <div className="space-y-4">
+          {!zone ? (
+            <p className="rounded-xl bg-canvas px-4 py-3 text-base text-ink-muted">
+              {elderCopy.notReadyDesc}
+            </p>
+          ) : null}
+
+          <button
+            className={secondary + ' w-full'}
+            type="button"
+            onClick={locateAndSave}
+            disabled={locating}
+          >
+            <LocateFixed className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
+            <span>{locating ? t.locating : elderCopy.setHereNow}</span>
+          </button>
+
+          <div>
+            <p className="mb-2 text-sm font-semibold text-ink-muted">
+              {elderCopy.radiusChipsLabel}
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {RADIUS_PRESETS.map(preset => {
+                const selected = Number(radius) === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => selectRadiusPreset(preset)}
+                    className={`min-h-12 rounded-xl border px-3 py-2 text-sm font-bold transition-colors ${
+                      selected
+                        ? 'border-brand bg-brand-soft text-brand'
+                        : 'border-border bg-canvas text-ink hover:bg-surface-subtle'
+                    }`}
+                  >
+                    {elderCopy.radiusNames[preset]}
+                  </button>
+                );
+              })}
             </div>
-            <label className="block font-semibold">{t.radius}<input className={inputClass} value={radius}
-              onChange={event => setRadius(event.target.value)} type="number" min="50" max="2000" required /></label>
-            <div className="flex flex-wrap gap-2">
-              <button className={secondary} type="button" onClick={locate} disabled={locating}>{locating ? t.locating : t.current}</button>
-              <button className={secondary} type="submit" disabled={locating}>{t.save}</button>
-            </div>
-          </form>
-          {notice && <p role="status">{notice}</p>}
-          <p>{selectedLink ? sharingCopy.note : t.localOnly}</p>
-          {activeLinks.length > 0 && (
-            <label className="block font-semibold">{sharingCopy.label}
-              <select className={inputClass} value={selectedLink?.id ?? ''} onChange={event => setLinkId(event.target.value)}>
+          </div>
+
+          {notice ? (
+            <p
+              role="status"
+              className={`rounded-xl border px-3.5 py-2.5 text-base font-medium ${
+                formNotice === 'saved' || formNotice === 'sessionOnly'
+                  ? 'border-favourable-border bg-favourable-bg text-favourable-ink'
+                  : 'border-consider-border bg-consider-bg text-consider-ink'
+              }`}
+            >
+              {notice}
+            </p>
+          ) : null}
+
+          {activeLinks.length > 0 ? (
+            <label htmlFor="walk-share-link" className="block text-base font-semibold text-ink">
+              {sharingCopy.label}
+              <select
+                id="walk-share-link"
+                name="walkShareLink"
+                className={inputClass}
+                value={selectedLink?.id ?? ''}
+                onChange={event => setLinkId(event.target.value)}
+              >
                 <option value="">{sharingCopy.private}</option>
-                {activeLinks.map(link => <option key={link.id} value={link.id}>{link.id.slice(0, 8)}</option>)}
+                {activeLinks.map(link => (
+                  <option key={link.id} value={link.id}>
+                    {link.id.slice(0, 8)}
+                  </option>
+                ))}
               </select>
             </label>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <button className={primary} type="button" disabled={!zone || locating || condition === 'starting' || condition === 'ending'} onClick={() => void start('real')}>{t.start}</button>
-            <button className={secondary} type="button" disabled={locating || condition === 'starting' || condition === 'ending'} onClick={() => void start('simulation')}>{t.simulate}</button>
-          </div>
-        </>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="inline-flex min-h-12 items-center gap-2 font-semibold">
-          <input type="checkbox" checked={spoken} onChange={event => setSpoken(event.target.checked)} />{t.voice}
-        </label>
-        <button className={secondary} type="button" onClick={speak}>{t.testVoice}</button>
-      </div>
-      {walk && state && (
-        <div className="space-y-3 rounded-xl bg-surface-subtle p-4">
-          <p className="font-bold">{walk.mode === 'simulation' ? t.demo : t.live}</p>
-          {walk.mode === 'simulation' && <p>{t.demoHint}</p>}
-          <div aria-live="polite">
-            <p className="text-xl font-bold">{t.status[state.status]}</p>
-            {state.reason && t.reason[state.reason] && running && <p>{t.reason[state.reason]}</p>}
-            {realIssue && <p>{t[realIssue === 'denied' ? 'permission' : realIssue]}</p>}
-          </div>
-          <p>{t.elapsed} {mins}:{String(seconds).padStart(2, '0')} · {t.reminders} {state.reminders}</p>
-          {running && walk.mode === 'real' && <p>{awake ? t.awake : t.awakeOff}</p>}
-          {running && state.lastFix && (
-            <p>{t.update} {walk.mode === 'simulation'
-              ? `+${Math.round((state.lastFix.at - state.startedAt) / 1000)}s`
-              : new Date(state.lastFix.at).toLocaleTimeString(language === 'hi' ? 'hi-IN' : 'en-IN')} · {t.distance} {Math.round(state.lastFix.distanceM)} m · {t.accuracy} ±{Math.round(state.lastFix.accuracyM)} m</p>
-          )}
-          {running && state.status === 'OUTSIDE' && state.reason !== 'boundary' && (
-            <div>
-              <p role="status">{departureText[language]}</p>
-              <button className={secondary} type="button" onClick={speak}>{t.listen}</button>
-            </div>
-          )}
-          {running && (
-            <div className="flex flex-wrap gap-2">
-              {walk.mode === 'simulation' && demoIndex < demoSamples.length && (
-                <button className={secondary} type="button" onClick={stepDemo}>{t.next}</button>
-              )}
-              <button className={primary} type="button" onClick={walk.mode === 'simulation'
-                ? () => update({ type: 'stop', now: walk.state.startedAt + elapsedMs })
-                : finish}>{t.end}</button>
-            </div>
-          )}
+          ) : null}
+
+          <button
+            className={primary}
+            type="button"
+            disabled={!zone || locating || condition === 'starting' || condition === 'ending'}
+            onClick={() => void start('real')}
+          >
+            <Play className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{t.start}</span>
+          </button>
+
+          <p className="text-sm text-ink-muted">
+            {selectedLink ? sharingCopy.note : t.localOnly}
+          </p>
         </div>
-      )}
-      {condition !== 'private' && <p role="status">{sharingCopy[condition]}</p>}
-      {(condition === 'sharing' || condition === 'paused' || condition === 'error') &&
-        <button type="button" className={secondary} onClick={() => void end()}>{sharingCopy.stop}</button>}
-      {audioError && <p role="status">{t.audioUnavailable}</p>}
+      ) : null}
+
+      {walk && state ? (
+        <div
+          className={`space-y-3 rounded-xl border-2 p-4 ${
+            state.status === 'OUTSIDE'
+              ? 'border-consider-border bg-consider-bg text-consider-ink'
+              : state.status === 'INSIDE'
+                ? 'border-favourable-border bg-favourable-bg text-favourable-ink'
+                : 'border-border bg-surface-subtle text-ink'
+          }`}
+        >
+          <p className="text-sm font-bold opacity-85">
+            {walk.mode === 'simulation' ? t.demo : t.live}
+          </p>
+          {walk.mode === 'simulation' ? <p className="text-sm">{t.demoHint}</p> : null}
+
+          <div aria-live="polite" className="space-y-1">
+            <p className="text-2xl font-bold leading-snug">{t.status[state.status]}</p>
+            {state.reason && t.reason[state.reason] && running ? (
+              <p className="text-base font-medium">{t.reason[state.reason]}</p>
+            ) : null}
+            {realIssue ? (
+              <p className="text-base font-medium">
+                {t[realIssue === 'denied' ? 'permission' : realIssue]}
+              </p>
+            ) : null}
+          </div>
+
+          <p className="tabular-nums text-base font-medium">
+            {t.elapsed} {mins}:{String(seconds).padStart(2, '0')} · {t.reminders} {state.reminders}
+          </p>
+
+          {running && walk.mode === 'real' ? (
+            <p className="text-sm opacity-85">{awake ? t.awake : t.awakeOff}</p>
+          ) : null}
+
+          {running && state.lastFix ? (
+            <p className="tabular-nums text-sm opacity-90">
+              {t.update}{' '}
+              {walk.mode === 'simulation'
+                ? `+${Math.round((state.lastFix.at - state.startedAt) / 1000)}s`
+                : new Date(state.lastFix.at).toLocaleTimeString(hi ? 'hi-IN' : 'en-IN')}{' '}
+              · {t.distance} {Math.round(state.lastFix.distanceM)} m · {t.accuracy} ±
+              {Math.round(state.lastFix.accuracyM)} m
+            </p>
+          ) : null}
+
+          {running && state.status === 'OUTSIDE' && state.reason !== 'boundary' ? (
+            <div className="space-y-2.5 rounded-xl bg-surface p-3.5 text-ink">
+              <p role="status" className="text-lg font-bold">
+                {departureText[language]}
+              </p>
+              <button className={secondary + ' w-full'} type="button" onClick={speak}>
+                <Volume2 className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
+                <span>{t.listen}</span>
+              </button>
+            </div>
+          ) : null}
+
+          {running ? (
+            <div className="flex flex-col gap-2.5 pt-1">
+              {walk.mode === 'simulation' && demoIndex < demoSamples.length ? (
+                <button className={secondary + ' w-full'} type="button" onClick={stepDemo}>
+                  {t.next}
+                </button>
+              ) : null}
+              <button
+                className={primary}
+                type="button"
+                onClick={
+                  walk.mode === 'simulation'
+                    ? () => update({ type: 'stop', now: walk.state.startedAt + elapsedMs })
+                    : finish
+                }
+              >
+                <Square className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>{t.end}</span>
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {condition !== 'private' ? (
+        <p role="status" className="rounded-xl bg-brand-soft px-3.5 py-2.5 text-base font-medium">
+          {sharingCopy[condition]}
+        </p>
+      ) : null}
+
+      {condition === 'sharing' || condition === 'paused' || condition === 'error' ? (
+        <button type="button" className={secondary + ' w-full'} onClick={() => void end()}>
+          {sharingCopy.stop}
+        </button>
+      ) : null}
+
+      {audioError ? (
+        <p role="status" className="rounded-xl bg-surface-subtle px-3.5 py-2.5 text-sm text-ink-muted">
+          {t.audioUnavailable}
+        </p>
+      ) : null}
+
+      {!running ? (
+        <div className="border-t border-border pt-3">
+          <button
+            type="button"
+            aria-expanded={toolsOpen}
+            aria-controls="walk-advanced-tools"
+            onClick={() => setToolsOpen(v => !v)}
+            className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-2 text-left text-base font-bold text-brand hover:bg-brand-soft"
+          >
+            <span>{toolsOpen ? elderCopy.toolsToggleHide : elderCopy.toolsToggleShow}</span>
+            {toolsOpen ? (
+              <ChevronUp className="h-5 w-5 shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-5 w-5 shrink-0" aria-hidden="true" />
+            )}
+          </button>
+
+          {toolsOpen ? (
+            <div id="walk-advanced-tools" className="mt-3 space-y-4 rounded-xl bg-canvas p-4">
+              <form
+                className="space-y-3"
+                onSubmit={event => {
+                  event.preventDefault();
+                  saveZone();
+                }}
+              >
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label htmlFor="walk-zone-lat" className="block text-sm font-semibold text-ink">
+                    {t.latitude}
+                    <input
+                      id="walk-zone-lat"
+                      name="zoneLatitude"
+                      className={inputClass}
+                      value={lat}
+                      onChange={event => setLat(event.target.value)}
+                      type="number"
+                      step="any"
+                      min="-90"
+                      max="90"
+                      required
+                    />
+                  </label>
+                  <label htmlFor="walk-zone-lon" className="block text-sm font-semibold text-ink">
+                    {t.longitude}
+                    <input
+                      id="walk-zone-lon"
+                      name="zoneLongitude"
+                      className={inputClass}
+                      value={lon}
+                      onChange={event => setLon(event.target.value)}
+                      type="number"
+                      step="any"
+                      min="-180"
+                      max="180"
+                      required
+                    />
+                  </label>
+                </div>
+
+                <label htmlFor="walk-zone-radius" className="block text-sm font-semibold text-ink">
+                  {t.radius}
+                  <input
+                    id="walk-zone-radius"
+                    name="zoneRadius"
+                    className={inputClass}
+                    value={radius}
+                    onChange={event => setRadius(event.target.value)}
+                    type="number"
+                    min="50"
+                    max="2000"
+                    required
+                  />
+                </label>
+
+                <div className="flex flex-wrap gap-2">
+                  <button className={secondary} type="submit" disabled={locating}>
+                    {t.save}
+                  </button>
+                  <button
+                    className={secondary}
+                    type="button"
+                    disabled={locating || condition === 'starting' || condition === 'ending'}
+                    onClick={() => void start('simulation')}
+                  >
+                    {t.simulate}
+                  </button>
+                </div>
+              </form>
+
+              <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+                <label
+                  htmlFor="walk-speak-reminders"
+                  className="inline-flex min-h-12 cursor-pointer items-center gap-2 text-base font-semibold text-ink"
+                >
+                  <input
+                    id="walk-speak-reminders"
+                    name="speakReminders"
+                    type="checkbox"
+                    checked={spoken}
+                    onChange={event => setSpoken(event.target.checked)}
+                    className="h-5 w-5 accent-brand"
+                  />
+                  <span>{t.voice}</span>
+                </label>
+                <button className={secondary} type="button" onClick={speak}>
+                  {t.testVoice}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

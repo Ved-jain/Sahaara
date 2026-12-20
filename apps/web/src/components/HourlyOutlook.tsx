@@ -6,7 +6,7 @@ import type {
   WindowResult,
 } from '../api/types';
 import type { Translations } from '../i18n/translations';
-import { formatNumber, formatTimeInZone, formatVisibility, hasNumericValue } from '../utils/format';
+import { formatNumber, formatTimeInZone, hasNumericValue } from '../utils/format';
 
 interface HourlyOutlookProps {
   hours: HourlyReading[];
@@ -98,11 +98,6 @@ export function HourlyOutlook({
           const tempText = hasNumericValue(hour.temperatureC)
             ? `${formatNumber(hour.temperatureC, 0)} °C`
             : '—';
-          const visText = formatVisibility(hour.visibilityM, language).primary;
-          const aqiText =
-            hasNumericValue(hour.usAqi) && hour.usAqi >= 0
-              ? `${formatNumber(Math.round(hour.usAqi))} AQI`
-              : null;
 
           return (
             <li
@@ -118,21 +113,16 @@ export function HourlyOutlook({
                   {formatTimeInZone(hour.validAt, timeZone, language)}
                 </span>
                 {inSuggestedWindow ? (
-                  <span className="rounded-md bg-favourable-badge px-1.5 py-0.5 text-[11px] font-bold text-white">
+                  <span className="rounded-md bg-favourable-badge px-2 py-0.5 text-sm font-bold text-white">
                     {t.outlookSuggestedTag}
                   </span>
                 ) : null}
               </div>
 
-              <p className="tabular-nums mt-1 text-lg font-bold text-ink">{tempText}</p>
-
-              <p className="mt-1 truncate text-xs font-medium text-ink-muted">
-                {visText}
-                {aqiText ? ` · ${aqiText}` : ''}
-              </p>
+              <p className="tabular-nums mt-1 text-xl font-bold text-ink">{tempText}</p>
 
               <span
-                className={`mt-2 inline-block rounded-lg border px-2 py-0.5 text-xs font-semibold ${
+                className={`mt-2 inline-block rounded-lg border px-2.5 py-0.5 text-sm font-semibold ${
                   hour.daylight === false && status === 'favourable'
                     ? 'border-uncertain-border bg-uncertain-bg text-uncertain-ink'
                     : BADGE_CLASSES[status]

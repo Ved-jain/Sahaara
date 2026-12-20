@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { LocateFixed, MapPin, RefreshCw, X } from 'lucide-react';
 import type { Coordinates, Language, SavedLocationDisplay } from '../api/types';
+import { DELHI_COLONY_SPOTS } from '../data/delhiColonies';
 import { CITY_PRESETS, type CityPreset } from '../data/presets';
 import type { Translations } from '../i18n/translations';
 import { roundCoarseCoordinate } from '../utils/format';
@@ -9,7 +10,6 @@ interface LocationPanelProps {
   language: Language;
   t: Translations;
   selectedLocation: SavedLocationDisplay | null;
-  cellKey?: string | null;
   pickerOpen: boolean;
   isLoadingEnvironment: boolean;
   onTogglePicker: () => void;
@@ -22,7 +22,6 @@ export function LocationPanel({
   language,
   t,
   selectedLocation,
-  cellKey,
   pickerOpen,
   isLoadingEnvironment,
   onTogglePicker,
@@ -46,12 +45,6 @@ export function LocationPanel({
       ? selectedLocation.labelHi
       : selectedLocation.labelEn
     : null;
-
-  const displayCell =
-    cellKey ??
-    (selectedLocation
-      ? `${roundCoarseCoordinate(selectedLocation.lat).toFixed(1)},${roundCoarseCoordinate(selectedLocation.lon).toFixed(1)}`
-      : null);
 
   function handleGpsLookup() {
     setGpsError(null);
@@ -113,22 +106,17 @@ export function LocationPanel({
   return (
     <section aria-label={t.locationSectionLabel} className="space-y-3">
       {selectedLocation ? (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border bg-surface px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3.5 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"
               aria-hidden="true"
             >
               <MapPin className="h-5 w-5" strokeWidth={2.2} />
             </div>
-            <div className="min-w-0">
-              <p className="break-words text-lg font-bold leading-tight text-ink">{displayName}</p>
-              {displayCell ? (
-                <p className="tabular-nums text-xs font-medium text-ink-muted">
-                  {t.gridLabel}: <span translate="no">{displayCell}</span>
-                </p>
-              ) : null}
-            </div>
+            <p className="min-w-0 break-words text-lg font-bold leading-snug text-ink">
+              {displayName}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -150,7 +138,7 @@ export function LocationPanel({
               type="button"
               aria-expanded={pickerOpen}
               onClick={onTogglePicker}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#D5E6F5]"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#CFE6DD]"
             >
               {pickerOpen ? (
                 <>
@@ -226,6 +214,35 @@ export function LocationPanel({
             </div>
           </div>
 
+          <div className="mt-5">
+            <h3 className="text-base font-bold text-ink">
+              {language === 'hi' ? 'दिल्ली की कॉलोनियाँ व पार्क' : 'Delhi colonies & parks'}
+            </h3>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {DELHI_COLONY_SPOTS.map(spot => (
+                <button
+                  key={spot.id}
+                  type="button"
+                  onClick={() =>
+                    onSelectPreset({
+                      id: `colony-${spot.id}`,
+                      nameEn: spot.nameEn,
+                      nameHi: spot.nameHi,
+                      regionEn: 'Delhi NCR',
+                      regionHi: 'दिल्ली एनसीआर',
+                      lat: spot.lat,
+                      lon: spot.lon,
+                      timeZone: 'Asia/Kolkata',
+                    })
+                  }
+                  className="min-h-11 rounded-full border border-border bg-surface-subtle px-3.5 py-1.5 text-sm font-semibold text-ink hover:bg-brand-soft"
+                >
+                  {language === 'hi' ? spot.nameHi : spot.nameEn}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="mt-5 border-t border-border pt-4">
             <button
               type="button"
@@ -292,7 +309,7 @@ export function LocationPanel({
 
                 <button
                   type="submit"
-                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-brand bg-brand-soft px-4 text-base font-bold text-brand hover:bg-[#D5E6F5]"
+                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-brand bg-brand-soft px-4 text-base font-bold text-brand hover:bg-[#CFE6DD]"
                 >
                   {t.applyCoordinates}
                 </button>

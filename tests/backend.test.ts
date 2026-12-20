@@ -4,6 +4,12 @@ import { assess, compareUpcomingHour, findWindow } from '../packages/core/src/in
 import type { EnvironmentSnapshot, HourlyReading, WindowPreferences } from '../packages/core/src/index.js';
 import { environmentService, memoryStore, parseProvider } from '../apps/api/src/environment.js';
 import { createApi } from '../apps/api/src/api.js';
+import {
+  apnapanVoiceService,
+  chunkTtsText,
+  concatWavBuffers,
+  memoryAudioBlobStore,
+} from '../apps/api/src/chatterbox.js';
 
 // Synthetic inputs for software tests.
 const now = Date.parse('2026-12-17T02:00:00Z');
@@ -177,4 +183,175 @@ test('relative comparison keeps absolute advisory thresholds and skips stale or 
   });
   assert.equal(compareUpcomingHour(data, current, now + 91 * 60_000, null), null);
   assert.equal(compareUpcomingHour(data, { ...current, usAqi: null }, now, null), null);
+});
+
+test('server-side Apnapan status, voice cloning upload, and speech routes work with auth', async () => {
+  const store = memoryStore();
+  const forecasts = environmentService(store, async input =>
+    Response.json(String(input).includes('air-quality') ? air : weather));
+  let capturedSpeaker = '';
+  let capturedText = '';
+  const api = createApi({
+    store,
+    environment: forecasts,
+    voice: async () => null,
+    apnapan: {
+      isConfigured: () => true,
+      async getStatus() {
+        return {
+          configured: true,
+          canClone: true,
+          tier: 'starter',
+          voices: [{ voiceId: 'voice_test_123', name: 'Sarah', category: 'premade' }],
+        };
+      },
+      async cloneVoice(input) {
+        capturedSpeaker = input.speakerName;
+        assert.ok(input.audioBytes.byteLength > 0);
+        return { voiceId: 'voice_test_123' };
+      },
+      async synthesizeSpeech(input) {
+        capturedText = input.text;
+        return {
+          audioBase64: Buffer.from('ID3-mock-mp3').toString('base64'),
+          contentType: 'audio/mpeg',
+        };
+      },
+    },
+  });
+  const request = (path: string, init?: RequestInit) => api(new Request(`http://localhost/v1${path}`, init));
+
+  assert.equal((await request('/apnapan/status')).status, 401);
+  const device = await request('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) });
+  const { data: { token } } = await device.json();
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const statusRes = await request('/apnapan/status', { headers });
+  assert.equal(statusRes.status, 200);
+  assert.deepEqual((await statusRes.json()).data, {
+    configured: true,
+    canClone: true,
+    tier: 'starter',
+    voices: [{ voiceId: 'voice_test_123', name: 'Sarah', category: 'premade' }],
+  });
+
+  const invalidClone = await request('/apnapan/clone', { method: 'POST', headers, body: '{}' });
+  assert.equal(invalidClone.status, 400);
+
+  const form = new FormData();
+  form.append('name', 'Ved');
+  form.append('file', new Blob(['mock-audio-bytes'], { type: 'audio/webm' }), 'sample.webm');
+  const cloneRes = await request('/apnapan/clone', { method: 'POST', headers, body: form });
+  assert.equal(cloneRes.status, 201);
+  assert.deepEqual((await cloneRes.json()).data, { voiceId: 'voice_test_123', speakerName: 'Ved' });
+  assert.equal(capturedSpeaker, 'Ved');
+
+  const speakRes = await request('/apnapan/speak', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ voiceId: 'voice_test_123', text: 'सुबह की हवा ठंडी है।', language: 'hi' }),
+  });
+  assert.equal(speakRes.status, 200);
+  const spoken = (await speakRes.json()).data;
+  assert.equal(spoken.contentType, 'audio/mpeg');
+  assert.equal(Buffer.from(spoken.audioBase64, 'base64').toString('utf8'), 'ID3-mock-mp3');
+  assert.equal(capturedText, 'सुबह की हवा ठंडी है।');
+});
+
+test('chatterbox custom voice clones WAV, chunks long Hindi text, caches, and merges WAV cleanly', async () => {
+  const buildTinyWav = (fill: number) => {
+    const b = Buffer.alloc(48, fill);
+    b.write('RIFF', 0, 'ascii');
+    b.writeUInt32LE(40, 4);
+    b.write('WAVE', 8, 'ascii');
+    b.write('fmt ', 12, 'ascii');
+    b.writeUInt32LE(16, 16);
+    b.writeUInt16LE(1, 20);
+    b.writeUInt16LE(1, 22);
+    b.writeUInt32LE(24000, 24);
+    b.writeUInt32LE(48000, 28);
+    b.writeUInt16LE(2, 32);
+    b.writeUInt16LE(16, 34);
+    b.write('data', 36, 'ascii');
+    b.writeUInt32LE(4, 40);
+    return b;
+  };
+
+  assert.equal(chunkTtsText('पहला वाक्य। दूसरा वाक्य।', 14).length, 2);
+  const merged = concatWavBuffers([buildTinyWav(1), buildTinyWav(2)]);
+  assert.equal(merged.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(merged.readUInt32LE(40), 8);
+
+  let uploadCalls = 0;
+  let ttsCalls = 0;
+  const service = apnapanVoiceService({
+    blobStore: memoryAudioBlobStore(),
+    baseUrl: 'https://chatterbox.example.test',
+    fetcher: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/gradio_api/upload')) {
+        uploadCalls++;
+        return Response.json(['/tmp/gradio/ref.wav']);
+      }
+      if (url.endsWith('/gradio_api/call/generate_tts_audio')) {
+        ttsCalls++;
+        assert.ok(String(init?.body).includes('"hi"'));
+        return Response.json({ event_id: 'evt-1' });
+      }
+      if (url.endsWith('/gradio_api/call/generate_tts_audio/evt-1')) {
+        return new Response(
+          'event: complete\ndata: [{"url":"https://chatterbox.example.test/gradio_api/file=out.wav"}]\n\n',
+          { status: 200 },
+        );
+      }
+      return new Response(buildTinyWav(3), { status: 200 });
+    },
+  });
+
+  const status = await service.getStatus();
+  assert.equal(status.configured, true);
+  assert.equal(status.canClone, true);
+  const { voiceId } = await service.cloneVoice({
+    speakerName: 'Ved',
+    audioBytes: buildTinyWav(7),
+    contentType: 'audio/wav',
+    filename: 'ref.wav',
+  });
+  assert.match(voiceId, /^cb_/);
+  assert.equal(uploadCalls, 1);
+
+  const first = await service.synthesizeSpeech({ voiceId, text: 'नमस्ते दादाजी।', language: 'hi' });
+  const second = await service.synthesizeSpeech({ voiceId, text: 'नमस्ते दादाजी।', language: 'hi' });
+  assert.equal(first.contentType, 'audio/wav');
+  assert.equal(first.audioBase64, second.audioBase64);
+  assert.equal(ttsCalls, 1);
+
+  let gpuHealthCalls = 0;
+  let gpuSpeakCalls = 0;
+  const gpuService = apnapanVoiceService({
+    blobStore: memoryAudioBlobStore(),
+    customVoiceUrl: 'http://127.0.0.1:8008',
+    fetcher: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/prepare')) {
+        gpuHealthCalls++;
+        return Response.json({ ok: true });
+      }
+      gpuSpeakCalls++;
+      const payload = JSON.parse(String(init?.body)) as { refAudioBase64: string; language: string };
+      assert.ok(payload.refAudioBase64.length > 0);
+      assert.equal(payload.language, 'hi');
+      return Response.json({ audioBase64: buildTinyWav(9).toString('base64'), contentType: 'audio/wav' });
+    },
+  });
+  const gpuClone = await gpuService.cloneVoice({
+    speakerName: 'Ved',
+    audioBytes: buildTinyWav(4),
+    contentType: 'audio/wav',
+    filename: 'ved.wav',
+  });
+  const gpuSpoken = await gpuService.synthesizeSpeech({ voiceId: gpuClone.voiceId, text: 'सुबह की हवा साफ़ है।', language: 'hi' });
+  assert.equal(gpuHealthCalls, 1);
+  assert.equal(gpuSpeakCalls, 1);
+  assert.equal(gpuSpoken.contentType, 'audio/wav');
 });

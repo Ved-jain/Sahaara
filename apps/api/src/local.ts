@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { createApi } from './api.js';
+import { apnapanVoiceService, memoryAudioBlobStore } from './chatterbox.js';
+import { elevenLabsService } from './elevenlabs.js';
 import { familyService } from './family.js';
 import { telegramAdapter } from './telegram.js';
 import { environmentService, memoryStore } from './environment.js';
@@ -10,7 +12,12 @@ const telegram = process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_BOT_USER
   ? telegramAdapter(process.env.TELEGRAM_BOT_TOKEN, process.env.TELEGRAM_BOT_USERNAME) : undefined;
 const family = familyService({ telegram: telegram?.transport });
 if (telegram) setInterval(() => void telegram.poll(family.bindTelegram), 3_000).unref();
-const api = createApi({ store, environment: environmentService(store), voice: async () => null, family });
+const apnapan = apnapanVoiceService({
+  blobStore: memoryAudioBlobStore(),
+  elevenLabs: elevenLabsService(),
+  customVoiceUrl: process.env.CUSTOM_VOICE_URL ?? 'http://127.0.0.1:8008',
+});
+const api = createApi({ store, environment: environmentService(store), voice: async () => null, family, apnapan });
 const allowedOrigin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173';
 const port = Number(process.env.PORT ?? 3001);
 

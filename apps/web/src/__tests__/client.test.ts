@@ -243,4 +243,44 @@ describe('SahaaraApiClient', () => {
     } satisfies Partial<ApiClientError>);
     expect(envFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps coalesced GET alive when an earlier StrictMode caller aborts', async () => {
+    const storage = createMemoryStorage();
+    let statusCalls = 0;
+    let resolveStatus!: (res: Response) => void;
+    const deferred = new Promise<Response>(resolve => {
+      resolveStatus = resolve;
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001/v1',
+      storage,
+      fetcher: async input => {
+        if (String(input).endsWith('/devices')) {
+          return Response.json({
+            data: {
+              principalId: 'p-1',
+              token: 'e'.repeat(64),
+              expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+            },
+            requestId: 'd-1',
+          });
+        }
+        statusCalls++;
+        return deferred;
+      },
+    });
+
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+    const first = client.getApnapanStatus(firstController.signal);
+    const second = client.getApnapanStatus(secondController.signal);
+
+    firstController.abort();
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+
+    resolveStatus(Response.json({ data: { configured: true }, requestId: 's-1' }));
+    await expect(second).resolves.toEqual({ configured: true });
+    expect(statusCalls).toBe(1);
+  });
 });

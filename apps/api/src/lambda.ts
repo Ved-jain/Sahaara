@@ -7,6 +7,9 @@ import { HeadObjectCommand, PutObjectCommand, GetObjectCommand, S3Client } from 
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createApi } from './api.js';
 import type { Voice } from './api.js';
+import { apnapanVoiceService, memoryAudioBlobStore } from './chatterbox.js';
+import type { AudioBlobStore } from './chatterbox.js';
+import { elevenLabsService } from './elevenlabs.js';
 import { environmentService } from './environment.js';
 import type { Store } from './environment.js';
 
@@ -102,8 +105,31 @@ const voice: Voice = async (text, language) => {
   return null;
 };
 
+const s3AudioStore: AudioBlobStore = bucket
+  ? {
+      async get(key) {
+        try {
+          const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          const bytes = await obj.Body?.transformToByteArray();
+          return bytes ?? null;
+        } catch (error) {
+          const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+          if (status === 404 || status === 403) return null;
+          throw error;
+        }
+      },
+      async put(key, bytes, contentType) {
+        await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: contentType }));
+      },
+    }
+  : memoryAudioBlobStore();
+
 const environment = environmentService(store);
-const api = createApi({ store, environment, voice });
+const apnapan = apnapanVoiceService({
+  blobStore: s3AudioStore,
+  elevenLabs: elevenLabsService(),
+});
+const api = createApi({ store, environment, voice, apnapan });
 
 export async function handler(event: APIGatewayProxyEventV2 | ScheduledEvent) {
   if ('source' in event) {
@@ -131,10 +157,11 @@ export async function handler(event: APIGatewayProxyEventV2 | ScheduledEvent) {
   for (const [name, value] of Object.entries(event.headers ?? {})) {
     if (value !== undefined) headers.set(name, value);
   }
-  if (event.body && event.body.length > 8192) {
+  const maxBodyBytes = event.rawPath === '/v1/apnapan/clone' ? 7_200_000 : 8192;
+  if (event.body && event.body.length > maxBodyBytes) {
     return {
       statusCode: 400, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-      body: JSON.stringify({ error: { code: 'INVALID_INPUT', message: 'Request body exceeds 4 KiB.' },
+      body: JSON.stringify({ error: { code: 'INVALID_INPUT', message: maxBodyBytes > 8192 ? 'Request body exceeds 5 MiB.' : 'Request body exceeds 4 KiB.' },
         requestId: event.requestContext.requestId }),
     };
   }

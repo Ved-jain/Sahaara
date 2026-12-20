@@ -125,3 +125,84 @@ Frontend and integration.
 - **Frontend hosting & CORS**: Hosting URL is not yet deployed; once deployed, pass its exact HTTPS origin to Saket’s SAM stack (`FrontendOrigin`).
 - **Physical phone & interactive Chrome DevTools**: Interactive Chrome DevTools check failed to connect (`DevToolsActivePort` missing; `chrome://inspect/#remote-debugging` not enabled). End-to-end physical-phone verification (including mobile Safari/Android audio playback) and fluent Hindi copy review remain pending deployment.
 - **Pull request tooling**: `gh` CLI is not installed in this environment; verify remote push permissions or open the PR on GitHub from branch `feat/web-companion` against `main`.
+
+### Day 2+ — Elder-First 3-Tab Frontend Refactor (`feat/elder-first-ui`)
+- **Restructured layout into 3 mobile tabs (`Today / आज`, `My Walk / मेरी सैर`, `Family / परिवार`)** via `BottomTabs.tsx` (`min-h-[54px]` tap targets, `aria-current="page"`).
+- **Cleaned main `Today` screen for older adults**:
+  - Removed technical location clutter (`Forecast grid: cellKey`) from `LocationPanel.tsx`.
+  - Replaced technical metrics tile grid with `EnvironmentDepthCard.tsx` showing plain-language **Fog & how far you can see** and **Air quality & breathing** depth meanings, 3-step equal-height visual meters, single-line 14-day local AQI baseline context, and a non-overlapping Temperature + Humidity row (`whitespace-nowrap` / full-width comfort tip).
+  - Simplified `HourlyOutlook.tsx` to `Time`, `Temp`, and plain action badge (`Walk now / Be careful / Wait / Dark`).
+  - Moved `Sky`, `Wind`, `Dew point`, `PM2.5`, full 4-metric 14-day baseline stats, extra reason codes, and `FreshnessAndSources` into collapsed-by-default `TechnicalDetailsDrawer.tsx`.
+- **Streamlined `My Walk` and `Family` workflows**:
+  - Added one-tap GPS `"Save where I am as my park"` setup and `100 m / 150 m / 300 m` zone radius chips in `WalkingZone.tsx`, tucking manual coordinates and the practice walk simulator into a collapsed drawer (`toolsOpen`).
+  - Separated walker sharing vs family dashboard into two explicit role cards in `FamilyPanel.tsx`, added explicit `id`/`name` form attributes (eliminating browser autofill warnings), and translated historical archive sources + fog depth hints in `HistoricalReplayPanel.tsx`.
+- **Verification**:
+  - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `28/28` Vitest tests across 5 files including updated `walk.test.tsx` and `app.test.tsx`, `esbuild` + `vite build`) exited with `0`.
+  - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across Hindi and English (`Today`, `My Walk`, `Family`, expanded/collapsed drawers) with `0` app console errors, `0` autofill warnings, and `0` 4xx/5xx API errors.
+  - Known limits: AWS Polly audio returns `status: "unavailable"` locally without AWS deployment (text fallback renders clearly); live GPS inside headless/desktop Chrome is verified via mocked geolocation in `walk.test.tsx` (`Save where I am as my park`) and still needs physical phone GPS field testing.
+
+### Day 2+ — Warm Illustrated Visuals, Hindi Readability & Hackathon Differentiators (`feat/elder-first-ui`)
+- **Warm Garden Palette & Crisp Devanagari Typography**:
+  - Switched from clinical grey-blue to a warm sunlit sandstone/ivory & calming neem-green palette (`#FAF8F4` / `#FFFFFF` / `#18221D` / `#1B5E4A`) in `apps/web/src/styles/index.css`.
+  - Bundled `500` medium weight for both `@fontsource/noto-sans` and `@fontsource/noto-sans-devanagari` in `apps/web/src/main.tsx`, prioritized `Noto Sans Devanagari` under `html[lang='hi']` with `line-height: 1.72` / heading `1.42`, and formatted Hindi timestamps using natural day parts (`सुबह / दोपहर / शाम / रात`) in `apps/web/src/utils/format.ts` instead of English `am/pm`.
+- **Visual Graphics & Practical Elder Features (`apps/web/src/`)**:
+  - Built geometric SVG winter park illustration (`MorningParkScene`) adapting dynamically to fog visibility, air haze, and daylight/nighttime, plus interactive 4-stop park sightline diagram (`SightlineDiagram`: `0m -> 50m -> 200m -> 500m+`) in `MorningSceneIllustration.tsx`.
+  - Added Web Speech API (`hi-IN` / `en-IN`) spoken fallback in `AdvisoryCard.tsx` when local `/v1/voice` returns `audioUrl: null`, alongside temperature/AQI clothing & mask chips.
+  - Surfaced dew-point ground-fog thickening alerts (`T - Td <= 2.5 °C` in calm humid air) via `weatherInsights.ts` inside `EnvironmentDepthCard.tsx`.
+  - Added gentle indoor/courtyard mobility plan (`IndoorAlternativeCard.tsx`) under `NO_FAVOURABLE_WINDOW`, 1-tap balcony gate fog check (`GroundTruthCheck.tsx`), anchored morning Demo Preview presets (`DemoPreviewBar.tsx` + `demoScenarios.ts` clearly labeled as simulated), and safe-return completion tracking with a 7-day walk badge in `WalkingZone.tsx`.
+- **Verification**:
+  - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `35/35` Vitest tests across `6` files including `weatherInsights.test.ts`, `esbuild` + `vite build`) exited with `0`.
+  - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across live Hindi (`आज`), anchored `सुबह 6:30 · घना कोहरा` demo (`सुबह 9:30 के बाद सैर करें`), English dense fog, and `My Walk`, with `0` app console errors and `0` failed API calls.
+
+### Day 2+ — Uber Monochrome Redesign, Real Weather Photography, Delhi Colonies & Apnapan Voice (`feat/elder-first-ui`)
+- **Uber-Inspired Monochrome UI & Decluttered Elder Home**:
+  - Updated [styles/index.css](apps/web/src/styles/index.css) and [index.html](apps/web/index.html) to a crisp black-and-white (`#FFFFFF` / `#F3F3F3` / `#000000`) high-contrast surface while retaining semantic status pills.
+  - Replaced heavy technical home cards with [WeatherPhotoHero.tsx](apps/web/src/components/WeatherPhotoHero.tsx) using real non-AI Wikimedia Commons photography (`apps/web/public/weather/{clear,fog,haze,night}.jpg`, attribution in `ATTRIBUTION.md`).
+  - Rebuilt `AdvisoryCard.tsx` and added [WhereAndWhenCard.tsx](apps/web/src/components/WhereAndWhenCard.tsx) so opening `Today` immediately shows direct precautions (**wear jacket/sweater when cold**, **wear mask when polluted**, **choose clearer inner-colony park or wait when foggy**) alongside best walking time and 1-tap Delhi colony switching ([delhiColonies.ts](apps/web/src/data/delhiColonies.ts)).
+  - Tucked detailed numerical meters, hourly timeline, 14-day baseline, demo mode, and sources cleanly inside the collapsed `"More weather details, hourly view & demo"` drawer in [App.tsx](apps/web/src/App.tsx).
+- **Apnapan — Loved One’s Voice & ElevenLabs Integration**:
+  - Added [apnapanVoice.ts](apps/web/src/utils/apnapanVoice.ts) and [ApnapanStudio.tsx](apps/web/src/components/ApnapanStudio.tsx) inside the `Family` tab so distant relatives can choose relationship + name, record up to 90s (`MediaRecorder`) or upload a 1–2 min audio clip, optionally connect **ElevenLabs Instant Voice Cloning** (`eleven_multilingual_v2`), and personalize daily spoken home precautions (`"Listen in <Name>’s voice"`).
+- **Verification**:
+  - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node backend/core tests, `37/37` Vitest tests across `7` files including `apnapanAndColonies.test.ts`, `esbuild` + `vite build`) exited with `0`.
+  - Verified live in Chrome (`http://localhost:5173/` against `http://localhost:3001/v1`) at `390×844` across live Hindi (`आज`, `haze.jpg`, jacket + mask + Delhi colonies), `सुबह 6:30 · घना कोहरा` demo (`fog.jpg`, `सुबह 9:30 के बाद सैर करें`), and `परिवार` Apnapan flow (`अपनापन · वेद`), with `0` app console errors and `0` failed HTTP/image requests.
+
+### Day 2+ — Settings Tab, Auto-Vanish Apnapan Onboarding & CORS-Free ElevenLabs Proxy (`feat/elder-first-ui`)
+- **4-Tab Navigation & Dedicated `Settings` Tab**:
+  - Added [BottomTabs.tsx](apps/web/src/components/BottomTabs.tsx) `Settings / सेटिंग्स` tab alongside `Today`, `My Walk`, and `Family`.
+  - Split [ApnapanStudio.tsx](apps/web/src/components/ApnapanStudio.tsx) into `onboarding` (auto-vanishes into a concise `"अपनापन आवाज़ सक्रिय है"` status + `"सेटिंग्स में आवाज़ बदलें"` link after setup) and `settings` (always available inside `Settings` to re-record/upload/remove audio or manage ElevenLabs API cloning).
+  - Consolidated `PreferencesPanel` and `DemoPreviewBar` cleanly inside the `Settings` tab in [App.tsx](apps/web/src/App.tsx).
+- **CORS-Free ElevenLabs Voice Cloning & Transparent Feedback**:
+  - Added `/elevenlabs-api` Vite dev proxy in [vite.config.ts](apps/web/vite.config.ts), documented `VITE_ELEVENLABS_API_KEY` in [apps/web/.env.example](apps/web/.env.example), added `getEffectiveElevenLabsKey` + clear ElevenLabs status errors in [apnapanVoice.ts](apps/web/src/utils/apnapanVoice.ts), and updated [AdvisoryCard.tsx](apps/web/src/components/AdvisoryCard.tsx) to clearly distinguish full ElevenLabs cloned synthesis from intro-clip + device-voice fallback.
+- **Verification**:
+  - `npm run check` (`eslint .`, root + `@sahaara/web` `tsc`, `20/20` Node tests, `37/37` Vitest tests across `7` files, `esbuild` + `vite build`) exited `0`.
+  - Verified live in Chrome (`390×844` on `http://localhost:5173/`) across `आज`, auto-vanishing `परिवार` onboarding, `सेटिंग्स` audio management, `0` app console errors, and `0` password-form DOM warnings.
+
+### Day 2+ — Server-Side ElevenLabs SDK Integration (`feat/elder-first-ui`)
+- **Moved ElevenLabs Voice Cloning & TTS Strictly Server-Side**:
+  - Installed official `@elevenlabs/elevenlabs-js` (`^2.85.0`), initialized `ELEVENLABS_API_KEY` via `@elevenlabs/cli` onboarding into gitignored `.env`, and updated `dev:api` in [package.json](package.json) to load `.env` (`node --env-file-if-exists=.env --import tsx apps/api/src/local.ts`).
+  - Added [apps/api/src/elevenlabs.ts](apps/api/src/elevenlabs.ts) (`client.voices.ivc.create` and `client.textToSpeech.convert` with `eleven_multilingual_v2`) and wired authenticated routes `GET /v1/apnapan/status`, `POST /v1/apnapan/clone` (5 MiB multipart limit), and `POST /v1/apnapan/speak` in [apps/api/src/api.ts](apps/api/src/api.ts) and [apps/api/src/local.ts](apps/api/src/local.ts).
+  - Removed all client-side ElevenLabs keys, `VITE_ELEVENLABS_API_KEY`, password key inputs, and Vite dev proxy from [apps/web/vite.config.ts](apps/web/vite.config.ts), [apps/web/.env.example](apps/web/.env.example), [apnapanVoice.ts](apps/web/src/utils/apnapanVoice.ts), [ApnapanStudio.tsx](apps/web/src/components/ApnapanStudio.tsx), and [AdvisoryCard.tsx](apps/web/src/components/AdvisoryCard.tsx); wired [apps/web/src/api/client.ts](apps/web/src/api/client.ts) to call the backend endpoints using the authenticated device bearer token.
+- **Verification**:
+  - `npm run check` passed: ESLint (`0` errors), root + `@sahaara/web` `tsc`, `21/21` Node tests (`tests/backend.test.ts` includes mocked `/v1/apnapan/*` auth/clone/speak coverage), `38/38` Vitest tests across `7` files (zero live ElevenLabs calls during tests), `dist/lambda.cjs`, and Vite production build (`apps/web/dist`).
+  - Ran `npx -y @elevenlabs/cli@latest onboard test --env-path .env` (`status: 200`), fixed a React StrictMode `coalesceGet` abort race in [client.ts](apps/web/src/api/client.ts), added Free-tier ElevenLabs premade narrator fallback + personal recorded intro in [elevenlabs.ts](apps/api/src/elevenlabs.ts) / [ApnapanStudio.tsx](apps/web/src/components/ApnapanStudio.tsx), and fixed Pause/Resume re-fetching in [AdvisoryCard.tsx](apps/web/src/components/AdvisoryCard.tsx).
+
+### Day 2+ — Live AWS Mumbai (`ap-south-1`) Deployment (`feat/elder-first-ui`)
+- **AWS Lambda & SAM Wiring ([apps/api/src/lambda.ts](apps/api/src/lambda.ts), [infra/template.yaml](infra/template.yaml))**:
+  - Wired `elevenLabsService()` into [apps/api/src/lambda.ts](apps/api/src/lambda.ts) with `/v1/apnapan/status`, `/v1/apnapan/clone` (multipart upload limit up to 5 MiB), and `/v1/apnapan/speak` HTTP API events plus a `NoEcho` `ElevenLabsApiKey` parameter in [infra/template.yaml](infra/template.yaml).
+  - Ran `npm run check` after final code changes: ESLint (`0` errors), TypeScript (`tsc --noEmit` + `@sahaara/web`), `21/21` Node tests, `40/40` Vitest tests across `7` files, `dist/lambda.cjs` (`16.6mb`), and Vite production build all passed.
+- **Deployed Stack (`ap-south-1`, project `vedjain_1`)**:
+  - Installed `Amazon.AWSCLI` (`2.44.5`) and `Amazon.SAM-CLI` (`1.175.0`), validated [infra/template.yaml](infra/template.yaml) (`sam validate --lint --region ap-south-1`), created **AWS Amplify** app `sahaara-web` (`https://main.d21u6a5uaow4az.amplifyapp.com`), and deployed CloudFormation stack `sahaara-demo` (`ApiUrl`: `https://35tnfaw134.execute-api.ap-south-1.amazonaws.com/v1`, `VoiceBucket`: `sahaara-demo-audiobucket-zvrzqum2ahgl`, DynamoDB, EventBridge hourly refresh, CloudWatch Logs, Amazon Polly `Kajal` neural Hindi voice, and `NoEcho` `ElevenLabsApiKey`).
+- **Live Verification**:
+  - Invoked `RefreshFunction` Lambda (`StatusCode: 200`), verified `GET /v1/environment` (`200`, 72 forecast hours), `GET /v1/voice/consider_later?lang=hi` (`200`, S3 presigned `41,660`-byte Hindi Polly MP3 returning `200`/`206`), and `GET /v1/apnapan/status` (`200`, `configured: true`).
+  - Verified live hosted `https://main.d21u6a5uaow4az.amplifyapp.com` in Chrome (`390×844`): New Delhi load, Polly S3 Hindi audio playback (`206`, `41,660` B), **Family** Apnapan setup + auto-vanish, and **Today** ElevenLabs `POST /v1/apnapan/speak` (`200 OK`, `294,704`-byte MP3 playback + Pause/Resume without duplicate API calls), with `0` console errors and `0` failed requests.
+
+### Day 2+ — True Custom Voice Cloning (`Chatterbox-Multilingual` on CUDA) & Live AWS Redeploy (`feat/elder-first-ui`)
+- **Custom Voice Cloning Architecture (`apps/voice-cloner/`, `apps/api/src/chatterbox.ts`, `apps/api/src/lambda.ts`, `infra/template.yaml`)**:
+  - Replaced free-tier narrator-only ElevenLabs behavior (`canClone: false`) with [apps/voice-cloner/server.py](apps/voice-cloner/server.py) running `ChatterboxMultilingualTTS` locally on CUDA (`NVIDIA GeForce RTX 4050 Laptop GPU`) with startup warmup, `POST /prepare` reference speaker conditioning, and `POST /speak` Hindi/English synthesis.
+  - Added [apps/api/src/chatterbox.ts](apps/api/src/chatterbox.ts) (`chunkTtsText`, `concatWavBuffers`, `CUSTOM_VOICE_URL` integration, and shared reference + synthesized audio caching) wired into both [local.ts](apps/api/src/local.ts) (`http://127.0.0.1:8008`) and [lambda.ts](apps/api/src/lambda.ts) (persisting `voice/apnapan/*` objects in S3 `AudioBucket`), with `CustomVoiceUrl`, `MemorySize: 512`, and `Timeout: 29` added in [infra/template.yaml](infra/template.yaml).
+  - Updated [apnapanVoice.ts](apps/web/src/utils/apnapanVoice.ts), [client.ts](apps/web/src/api/client.ts), [ApnapanStudio.tsx](apps/web/src/components/ApnapanStudio.tsx), and [AdvisoryCard.tsx](apps/web/src/components/AdvisoryCard.tsx) to resample browser mic/uploaded audio into compact <= 18s 16 kHz mono PCM WAV before cloning, hold onboarding open until `!cloning`, add Settings `"Test cloned voice"`, and reuse cached WAV audio on Pause/Replay without re-requesting `/apnapan/speak`.
+- **Verification & Live AWS Redeploy (`ap-south-1`, `vedjain_1`)**:
+  - `npm run check` passed: ESLint (`0` errors), root + `@sahaara/web` TypeScript checks, `22/22` Node tests (`tests/*.test.ts` including Chatterbox chunking/WAV concat tests), `40/40` Vitest tests across `7` files, `dist/lambda.cjs` (`16.6mb`), and Vite production build (`apps/web/dist`).
+  - Verified local integration (`http://localhost:3001/v1` + RTX 4050 `dev:voice` `loaded: true`): `GET /v1/apnapan/status` (`200`, `canClone: true`, `tier: "custom"`), `POST /v1/apnapan/clone` (`201`), cold Hindi synthesis (`200`, `audio/wav`, `269,804` B in `4.74s`), and cached replay (`6ms`).
+  - Exposed local GPU cloner over Cloudflare quick tunnel (`cloudflared`), redeployed SAM stack `sahaara-demo` (`https://35tnfaw134.execute-api.ap-south-1.amazonaws.com/v1`) and Amplify `sahaara-web` (`https://main.d21u6a5uaow4az.amplifyapp.com/`, Job 4 `SUCCEED`).
+  - Verified live AWS end-to-end: `POST /v1/apnapan/clone` (`201`, `927ms`), `POST /v1/apnapan/speak` cold WAV (`200`, `290,924` B in `6.19s` via Lambda -> tunnel -> CUDA) and S3-cached repeat (`1.06s` without hitting GPU), `GET /v1/voice/consider_later?lang=hi` (`200` Polly + S3), and Chrome (`390×844`) across English & Hindi (`0` console errors, `0` 4xx/5xx responses). Notes: `cloudflared` quick-tunnel URLs are ephemeral per workstation session while `dev:voice` runs.
