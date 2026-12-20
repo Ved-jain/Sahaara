@@ -315,14 +315,29 @@ export function createApiClient(options: ApiClientOptions = {}) {
       }
     },
 
-    async getEnvironment(coords?: Coordinates | null, signal?: AbortSignal): Promise<EnvironmentResponse> {
-      const search = coords
-        ? `?${new URLSearchParams({ lat: String(coords.lat), lon: String(coords.lon) })}`
-        : '';
+    async getEnvironment(
+      coords?: Coordinates | null,
+      signalOrOpts?: AbortSignal | { refresh?: boolean; signal?: AbortSignal },
+    ): Promise<EnvironmentResponse> {
+      const opts =
+        signalOrOpts && 'aborted' in signalOrOpts
+          ? { signal: signalOrOpts }
+          : (signalOrOpts ?? {});
+      const params = new URLSearchParams();
+      if (coords) {
+        params.set('lat', String(coords.lat));
+        params.set('lon', String(coords.lon));
+      }
+      if (opts.refresh) {
+        params.set('refresh', '1');
+      }
+      const search = params.size > 0 ? `?${params}` : '';
       const path = `/environment${search}`;
-      return coalesceGet(`GET:${path}`, () =>
-        authorizedRequest<EnvironmentResponse>(path, { method: 'GET' }),
-      signal);
+      return coalesceGet(
+        opts.refresh ? `GET:${path}:${Date.now()}` : `GET:${path}`,
+        () => authorizedRequest<EnvironmentResponse>(path, { method: 'GET' }),
+        opts.signal,
+      );
     },
 
     async getVoice(

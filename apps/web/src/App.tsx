@@ -44,6 +44,7 @@ import {
   type ApnapanProfile,
 } from './utils/apnapanVoice';
 import { isSourceFresh, roundCoarseCoordinate } from './utils/format';
+import { reverseGeocodeLabel } from './utils/reverseGeocode';
 import {
   loadSavedLocationDisplay,
   loadStoredLanguage,
@@ -212,12 +213,15 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   );
 
   const loadEnvironment = useCallback(
-    async (coords?: Coordinates | null) => {
+    async (coords?: Coordinates | null, forceRefresh = false) => {
       const seq = ++envSeqRef.current;
       setLoadingEnv(true);
       setEnvError(null);
       try {
-        const result = await client.getEnvironment(coords);
+        const result = await client.getEnvironment(
+          coords,
+          forceRefresh ? { refresh: true } : undefined,
+        );
         if (seq !== envSeqRef.current) return;
         setEnvironment(result);
         setNowMs(Date.now());
@@ -286,6 +290,36 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
           setPreferences(serverPrefs);
           prefsRef.current = serverPrefs;
         }
+
+        // Automatically sync live GPS on open when permission is already granted and location uses GPS/unset.
+        if (
+          active &&
+          (!storedLocation || storedLocation.source === 'gps') &&
+          typeof navigator !== 'undefined' &&
+          navigator.geolocation &&
+          navigator.permissions?.query
+        ) {
+          void navigator.permissions
+            .query({ name: 'geolocation' })
+            .then(status => {
+              if (!active || status.state !== 'granted') return;
+              navigator.geolocation.getCurrentPosition(
+                pos => {
+                  if (!active) return;
+                  handleSelectCoordinates(
+                    {
+                      lat: roundCoarseCoordinate(pos.coords.latitude),
+                      lon: roundCoarseCoordinate(pos.coords.longitude),
+                    },
+                    'gps',
+                  );
+                },
+                () => undefined,
+                { enableHighAccuracy: false, timeout: 8_000, maximumAge: 120_000 },
+              );
+            })
+            .catch(() => undefined);
+        }
       } catch (error) {
         if (!active) return;
         if (loadSavedLocationDisplay()) {
@@ -350,6 +384,23 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   function handleSelectCoordinates(coords: Coordinates, source: 'gps' | 'custom') {
     const display = displayForCoordinates(coords, source);
     void applyLocation(display);
+    if (source === 'gps') {
+      void reverseGeocodeLabel(coords, languageRef.current).then(place => {
+        if (!place) return;
+        setSelectedLocation(prev => {
+          if (!prev || prev.source !== 'gps' || prev.lat !== display.lat || prev.lon !== display.lon) {
+            return prev;
+          }
+          const updated: SavedLocationDisplay = {
+            ...prev,
+            labelEn: place,
+            labelHi: place,
+          };
+          saveLocationDisplay(updated);
+          return updated;
+        });
+      });
+    }
   }
 
   async function handleLanguageChange(nextLanguage: Language) {
@@ -397,8 +448,18 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   function handleRefresh() {
     setDemoScenario('live');
     if (!selectedLocation) return;
-    void loadEnvironment();
+    void loadEnvironment(undefined, true);
   }
+
+  useEffect(() => {
+    if (demoScenario !== 'live' || !selectedLocation) return;
+    const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void loadEnvironment(undefined, false);
+      }
+    }, 120_000);
+    return () => window.clearInterval(interval);
+  }, [demoScenario, selectedLocation, loadEnvironment]);
 
   useEffect(() => {
     if (activeTab === 'settings' && prefsOpen && scrollToPrefsRef.current) {
@@ -579,6 +640,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                   current={displayedEnv.current}
                   weatherFresh={weatherFresh}
                   airFresh={airFresh}
+                  timeZone={preferences.timeZone}
                   precautions={precautions}
                   spokenCommandText={spokenCommandText}
                   apnapan={apnapanProfile}

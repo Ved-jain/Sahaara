@@ -4,7 +4,7 @@ import type { EnvironmentSnapshot, HourlyReading } from '../../../packages/core/
 type Weather = Pick<HourlyReading, 'temperatureC' | 'humidityPct' | 'dewPointC' |
   'windKmh' | 'visibilityM' | 'weatherCode' | 'daylight'>;
 type Air = Pick<HourlyReading, 'usAqi' | 'pm25UgM3' | 'pm10UgM3'>;
-type Source<T> = { fetchedAt: string; rows: Record<string, T> };
+type Source<T> = { fetchedAt: string; rows: Record<string, T>; current?: { validAt: string; data: T } };
 type CacheEntry<T> = { version: number; source?: Source<T>; retryAfter?: number };
 type Cell = { lat: number; lon: number; key: string };
 type SourceKind = 'weather' | 'air';
@@ -28,6 +28,8 @@ const payloadSchema = z.object({
   utc_offset_seconds: z.literal(0),
   hourly_units: z.record(z.string(), z.string()),
   hourly: z.object({ time: z.array(z.string()).min(1).max(72) }).catchall(z.unknown()),
+  current_units: z.record(z.string(), z.string()).optional(),
+  current: z.object({ time: z.string() }).catchall(z.unknown()).optional(),
   daily_units: z.record(z.string(), z.string()).optional(),
   daily: z.object({
     time: z.array(z.string()).max(3),
@@ -50,7 +52,7 @@ function parseUtc(minute: string, hourOnly = false) {
 export function parseProvider(kind: 'weather', input: unknown, fetchedAt: string): Source<Weather>;
 export function parseProvider(kind: 'air', input: unknown, fetchedAt: string): Source<Air>;
 export function parseProvider(kind: SourceKind, input: unknown, fetchedAt: string) {
-  const { hourly, hourly_units: units, daily, daily_units: dailyUnits } = payloadSchema.parse(input);
+  const { hourly, hourly_units: units, current, current_units: curUnits, daily, daily_units: dailyUnits } = payloadSchema.parse(input);
   const fields = kind === 'weather' ? weatherFields : airFields;
   if (units.time !== 'iso8601') throw new Error('Unsupported time unit');
   const columns = new Map<string, (number | null)[]>();
@@ -93,7 +95,41 @@ export function parseProvider(kind: SourceKind, input: unknown, fetchedAt: strin
       daylight: daylight ? +time >= daylight[0] && +time + 3_600_000 <= daylight[1] : null,
     } : { usAqi: get('us_aqi'), pm25UgM3: get('pm2_5'), pm10UgM3: get('pm10') };
   });
-  return { fetchedAt, rows };
+
+  let parsedCurrent: Source<Weather | Air>['current'];
+  if (current && curUnits?.time === 'iso8601') {
+    try {
+      const curTime = parseUtc(current.time, false);
+      const curGet = (column: string, min = 0, max = Infinity) => {
+        if (current[column] == null || curUnits[column] !== fields[column as keyof typeof fields]) return null;
+        const val = current[column];
+        return typeof val === 'number' && Number.isFinite(val) && val >= min && val <= max ? val : null;
+      };
+      const isDayVal = current.is_day;
+      const curDaylight = typeof isDayVal === 'number' ? isDayVal === 1 : null;
+      parsedCurrent = {
+        validAt: curTime.toISOString(),
+        data: kind === 'weather'
+          ? {
+              temperatureC: curGet('temperature_2m', -100, 70),
+              humidityPct: curGet('relative_humidity_2m', 0, 100),
+              dewPointC: curGet('dew_point_2m', -100, 70),
+              windKmh: curGet('wind_speed_10m'),
+              visibilityM: curGet('visibility'),
+              weatherCode: curGet('weather_code', 0, 99),
+              daylight: curDaylight,
+            }
+          : {
+              usAqi: curGet('us_aqi'),
+              pm25UgM3: curGet('pm2_5'),
+              pm10UgM3: curGet('pm10'),
+            },
+      };
+    } catch {
+      parsedCurrent = undefined;
+    }
+  }
+  return { fetchedAt, rows, ...(parsedCurrent ? { current: parsedCurrent } : {}) };
 }
 
 export interface Store {
@@ -130,9 +166,11 @@ export function memoryStore(clock = Date.now): Store {
 }
 
 async function fetchForecast(kind: SourceKind, cell: Cell, fetcher: typeof fetch) {
+  const fieldNames = Object.keys(kind === 'weather' ? weatherFields : airFields);
   const query = new URLSearchParams({
     latitude: String(cell.lat), longitude: String(cell.lon), timezone: 'GMT', forecast_days: '3',
-    hourly: Object.keys(kind === 'weather' ? weatherFields : airFields).join(','),
+    hourly: fieldNames.join(','),
+    current: kind === 'weather' ? [...fieldNames, 'is_day'].join(',') : fieldNames.join(','),
   });
   if (kind === 'weather') query.set('daily', 'sunrise,sunset');
   const url = kind === 'weather' ? 'https://api.open-meteo.com/v1/forecast'
@@ -149,16 +187,20 @@ async function fetchForecast(kind: SourceKind, cell: Cell, fetcher: typeof fetch
 
 export class ForecastUnavailable extends Error {}
 
+const LIVE_CACHE_TTL_MS = 5 * 60_000;
+
 export function environmentService(store: Store, fetcher = fetch, clock = Date.now) {
   const inFlight = new Map<string, Promise<EnvironmentSnapshot>>();
   async function refresh<T>(
-    cell: Cell, kind: SourceKind, parse: (input: unknown, fetchedAt: string) => Source<T>,
+    cell: Cell, kind: SourceKind, parse: (input: unknown, fetchedAt: string) => Source<T>, force = false,
   ) {
     const key = `CELL#${cell.key}#${kind}`;
     const now = clock();
     const cached = await store.get<CacheEntry<T>>(key);
     const lastFetched = cached?.source ? Date.parse(cached.source.fetchedAt) : 0;
-    if (now - lastFetched < 3_600_000 || (cached?.retryAfter && now < cached.retryAfter)) return cached?.source;
+    if (!force && (now - lastFetched < LIVE_CACHE_TTL_MS || (cached?.retryAfter && now < cached.retryAfter))) {
+      return cached?.source;
+    }
 
     let source: Source<T>;
     try {
@@ -173,39 +215,55 @@ export function environmentService(store: Store, fetcher = fetch, clock = Date.n
     }
     let existing = cached;
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (existing?.source && existing.source.fetchedAt >= source.fetchedAt) return existing.source;
+      if (existing?.source && existing.source.fetchedAt >= source.fetchedAt && !force) return existing.source;
       const version = existing?.version ?? 0;
       if (await store.comparePut(key, { source, version: version + 1 }, version, clock() + 86_400_000)) break;
       existing = await store.get<CacheEntry<T>>(key);
     }
     return source;
   }
-  async function load(cell: Cell) {
+  async function load(cell: Cell, force = false) {
     const [weather, air] = await Promise.all([
-      refresh(cell, 'weather', (data, at) => parseProvider('weather', data, at)),
-      refresh(cell, 'air', (data, at) => parseProvider('air', data, at)),
+      refresh(cell, 'weather', (data, at) => parseProvider('weather', data, at), force),
+      refresh(cell, 'air', (data, at) => parseProvider('air', data, at), force),
     ]);
     if (!weather && !air) throw new ForecastUnavailable();
     const timestamps = [...new Set([...Object.keys(weather?.rows ?? {}), ...Object.keys(air?.rows ?? {})])].sort();
+    const hours = timestamps.map(validAt => ({
+      validAt, temperatureC: null, humidityPct: null, dewPointC: null, windKmh: null,
+      visibilityM: null, weatherCode: null, daylight: null, usAqi: null, pm25UgM3: null, pm10UgM3: null,
+      ...weather?.rows[validAt], ...air?.rows[validAt],
+    }));
+    const nowHourIso = new Date(Math.floor(clock() / 3_600_000) * 3_600_000).toISOString();
+    const baseHour = hours.find(h => h.validAt === nowHourIso);
+    const hasCurrentOverlay = Boolean(weather?.current || air?.current);
+    const currentReading: HourlyReading | null = hasCurrentOverlay
+      ? {
+          validAt: weather?.current?.validAt ?? air?.current?.validAt ?? nowHourIso,
+          temperatureC: null, humidityPct: null, dewPointC: null, windKmh: null,
+          visibilityM: null, weatherCode: null, daylight: null, usAqi: null, pm25UgM3: null, pm10UgM3: null,
+          ...baseHour,
+          ...air?.current?.data,
+          ...weather?.current?.data,
+        }
+      : null;
     return {
       mode: 'live', cellKey: cell.key, locationLabel: cell.key,
       weatherFetchedAt: weather?.fetchedAt ?? null, airFetchedAt: air?.fetchedAt ?? null,
-      hours: timestamps.map(validAt => ({
-        validAt, temperatureC: null, humidityPct: null, dewPointC: null, windKmh: null,
-        visibilityM: null, weatherCode: null, daylight: null, usAqi: null, pm25UgM3: null, pm10UgM3: null,
-        ...weather?.rows[validAt], ...air?.rows[validAt],
-      })),
+      ...(currentReading ? { currentReading } : {}),
+      hours,
       sources: ['Open-Meteo Weather API', 'Open-Meteo Air Quality API', 'Copernicus Atmosphere Monitoring Service (CAMS)'],
       limitations: ['Forecasts for an approximate area.', 'Regional US AQI is a model estimate.',
         'Hourly estimates cannot establish conditions throughout a walk.'],
     } satisfies EnvironmentSnapshot;
   }
-  return (lat: number, lon: number) => {
+  return (lat: number, lon: number, opts?: { force?: boolean }) => {
     const cell = cellFor(lat, lon);
-    const existing = inFlight.get(cell.key);
+    const key = opts?.force ? `${cell.key}:force` : cell.key;
+    const existing = inFlight.get(key);
     if (existing) return existing;
-    const pending = load(cell).finally(() => inFlight.delete(cell.key));
-    inFlight.set(cell.key, pending);
+    const pending = load(cell, opts?.force).finally(() => inFlight.delete(key));
+    inFlight.set(key, pending);
     return pending;
   };
 }

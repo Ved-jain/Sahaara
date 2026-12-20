@@ -865,6 +865,11 @@ describe('Sahaara App', () => {
       expect(client.cloneApnapanVoice).not.toHaveBeenCalled();
 
       await user.click(screen.getByRole('button', { name: 'Today' }));
+      expect(screen.getByText('US AQI 42')).toBeInTheDocument();
+      expect(screen.getByText('View 2.5 km')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(client.getEnvironment).toHaveBeenLastCalledWith(undefined, { refresh: true });
+
       await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
 
       await waitFor(() => {
@@ -1028,6 +1033,11 @@ describe('Sahaara App', () => {
         throw new ApiClientError(502, 'APNAPAN_UPSTREAM_ERROR', 'GPU server offline');
       });
       await user.click(screen.getByRole('button', { name: 'Today' }));
+      expect(screen.getByText('US AQI 42')).toBeInTheDocument();
+      expect(screen.getByText('View 2.5 km')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(client.getEnvironment).toHaveBeenLastCalledWith(undefined, { refresh: true });
+
       await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
 
       await waitFor(() => {

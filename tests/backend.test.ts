@@ -145,6 +145,42 @@ test('HTTP contract covers adult onboarding, preference version conflicts, envir
   const environment = await request('/environment', { headers });
   assert.equal(environment.status, 200);
   assert.equal((await environment.json()).data.snapshot.cellKey, '28.6,77.2');
+
+  // Verify live Open-Meteo current 15-min readings and explicit ?refresh=1 cache bypass.
+  let fetchCount = 0;
+  const liveStore = memoryStore(() => now);
+  const liveForecasts = environmentService(liveStore, async input => {
+    fetchCount++;
+    const isAir = String(input).includes('air-quality');
+    return Response.json(isAir
+      ? {
+          ...air,
+          current_units: { time: 'iso8601', us_aqi: 'USAQI', pm2_5: 'μg/m³', pm10: 'μg/m³' },
+          current: { time: '2026-12-17T02:00', us_aqi: 184, pm2_5: 76.4, pm10: 80.6 },
+        }
+      : {
+          ...weather,
+          current_units: { time: 'iso8601', temperature_2m: '°C', visibility: 'm', wind_speed_10m: 'km/h', is_day: '' },
+          current: { time: '2026-12-17T02:45', temperature_2m: 19.8, visibility: 7560, wind_speed_10m: 4.7, is_day: 1 },
+        },
+    );
+  }, () => now);
+  const liveApi = createApi({ store: liveStore, environment: liveForecasts, voice: async () => null });
+  const liveReq = (p: string, init?: RequestInit) => liveApi(new Request(`http://localhost/v1${p}`, init));
+  const liveDev = await (await liveReq('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) })).json();
+  const liveHdr = { Authorization: `Bearer ${liveDev.data.token}` };
+  await liveReq('/preferences', { method: 'PUT', headers: liveHdr, body: JSON.stringify({ expectedVersion: 0, location: { lat: 28.6, lon: 77.2 } }) });
+
+  const env1 = (await (await liveReq('/environment', { headers: liveHdr })).json()).data;
+  assert.equal(env1.current.temperatureC, 19.8);
+  assert.equal(env1.current.usAqi, 184);
+  assert.equal(fetchCount, 2);
+
+  await liveReq('/environment', { headers: liveHdr });
+  assert.equal(fetchCount, 2);
+
+  await liveReq('/environment?refresh=1', { headers: liveHdr });
+  assert.equal(fetchCount, 4);
   const voice = await request('/voice/consider_later?lang=hi', { headers });
   const { data } = await voice.json();
   assert.equal(data.status, 'unavailable');

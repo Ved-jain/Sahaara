@@ -304,10 +304,11 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
           location = { lat: lat.parse(Number(latitude)), lon: lon.parse(Number(longitude)) };
         }
         if (!location) throw new HttpError(400, 'LOCATION_REQUIRED', 'Choose a forecast location.');
-        const snapshot = await environment(location.lat, location.lon);
+        const forceRefresh = query.get('refresh') === '1';
+        const snapshot = await environment(location.lat, location.lon, forceRefresh ? { force: true } : undefined);
         const now = Date.now();
         const validAt = new Date(Math.floor(now / 3_600_000) * 3_600_000).toISOString();
-        const current = snapshot.hours.find(hour => hour.validAt === validAt) ?? null;
+        const current = snapshot.currentReading ?? snapshot.hours.find(hour => hour.validAt === validAt) ?? null;
         const advisory = assess(snapshot, current, now, prefs.comfort);
         const window = findWindow(snapshot, now, prefs);
         const relativeForecast = window.status === 'NO_FAVOURABLE_WINDOW'

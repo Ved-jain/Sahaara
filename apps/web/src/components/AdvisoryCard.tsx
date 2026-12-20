@@ -28,6 +28,7 @@ import {
   type ElderPrecaution,
   type VoicePackClipKey,
 } from '../utils/apnapanVoice';
+import { formatNumber, formatTimeInZone, formatVisibility, hasNumericValue } from '../utils/format';
 import { loadPackClip } from '../utils/voicePackStore';
 import { WeatherPhotoHero } from './WeatherPhotoHero';
 
@@ -36,6 +37,7 @@ interface AdvisoryCardProps {
   current?: HourlyReading | null;
   weatherFresh?: boolean;
   airFresh?: boolean;
+  timeZone?: string;
   precautions?: ElderPrecaution[];
   spokenCommandText?: string | null;
   apnapan?: ApnapanProfile | null;
@@ -96,6 +98,7 @@ export function AdvisoryCard({
   current = null,
   weatherFresh = true,
   airFresh = true,
+  timeZone = 'Asia/Kolkata',
   precautions = [],
   spokenCommandText = null,
   apnapan = null,
@@ -470,16 +473,20 @@ export function AdvisoryCard({
         : `Listen in ${apnapan.speakerName.trim()}’s voice`
       : t.listenButton;
 
-  const buttonLabel =
-    refreshingExpiredAudio || voiceLoading || synthesizingAi
-      ? t.loadingVoice
-      : playbackState === 'playing'
-        ? t.pauseButton
-        : playbackState === 'paused'
-          ? t.resumeButton
-          : playbackState === 'ended'
-            ? t.replayButton
-            : defaultListenLabel;
+  const audioPreparing =
+    refreshingExpiredAudio ||
+    synthesizingAi ||
+    (!hasElevenLabs && !hasGreetingAudio && !hasBrowserSpeech && voiceLoading);
+
+  const buttonLabel = audioPreparing
+    ? t.loadingVoice
+    : playbackState === 'playing'
+      ? t.pauseButton
+      : playbackState === 'paused'
+        ? t.resumeButton
+        : playbackState === 'ended'
+          ? t.replayButton
+          : defaultListenLabel;
 
   const progressPct =
     progress.duration > 0 ? Math.min(100, Math.round((progress.current / progress.duration) * 100)) : 0;
@@ -532,6 +539,32 @@ export function AdvisoryCard({
             <p className="text-lg leading-relaxed text-ink-muted">{copy.summary}</p>
           </div>
         </div>
+
+        {/* Live reading summary strip so real-time updates are visible immediately */}
+        {current ? (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
+            {airFresh && hasNumericValue(current.usAqi) ? (
+              <span className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 tabular-nums">
+                US AQI {Math.round(current.usAqi)}
+              </span>
+            ) : null}
+            {weatherFresh && hasNumericValue(current.visibilityM) ? (
+              <span className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 tabular-nums">
+                {hi ? 'दृश्यता' : 'View'} {formatVisibility(current.visibilityM, language).primary}
+              </span>
+            ) : null}
+            {weatherFresh && hasNumericValue(current.windKmh) ? (
+              <span className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 tabular-nums">
+                {hi ? 'हवा' : 'Wind'} {formatNumber(current.windKmh, 0)} km/h
+              </span>
+            ) : null}
+            <span className="ml-auto text-xs font-semibold text-ink-muted">
+              {advisory.mode === 'live'
+                ? `${hi ? 'ताज़ा' : 'Live'} · ${formatTimeInZone(advisory.validAt, timeZone, language)}`
+                : null}
+            </span>
+          </div>
+        ) : null}
 
         {/* Direct, plain-language elder precautions: wear jacket / wear mask / avoid fog */}
         {precautions.length > 0 ? (
@@ -605,7 +638,7 @@ export function AdvisoryCard({
               <button
                 type="button"
                 onClick={handlePlayToggle}
-                disabled={refreshingExpiredAudio || voiceLoading || synthesizingAi}
+                disabled={audioPreparing}
                 aria-pressed={playbackState === 'playing'}
                 className="inline-flex min-h-[58px] w-full items-center justify-center gap-3 rounded-xl bg-black px-5 py-3 text-xl font-bold text-white transition-colors hover:bg-brand-hover disabled:opacity-70"
               >

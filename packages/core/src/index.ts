@@ -21,6 +21,7 @@ export type EnvironmentSnapshot = {
   cellKey: string;
   weatherFetchedAt: string | null;
   airFetchedAt: string | null;
+  currentReading?: HourlyReading | null;
   hours: HourlyReading[];
   sources: string[];
   limitations: string[];
