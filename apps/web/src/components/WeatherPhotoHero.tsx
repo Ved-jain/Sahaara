@@ -55,7 +55,7 @@ export function WeatherPhotoHero({
     : null;
 
   return (
-    <div className="relative h-36 w-full overflow-hidden rounded-2xl bg-black">
+    <div className="relative h-44 w-full overflow-hidden rounded-2xl bg-black sm:h-52 lg:h-56">
       <img
         src={photoSrc}
         alt={altText}
@@ -65,10 +65,10 @@ export function WeatherPhotoHero({
         aria-hidden="true"
         className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"
       />
-      <div className="absolute inset-x-4 bottom-3.5 flex items-end justify-between gap-2 text-white">
-        <p className="text-lg font-bold tracking-tight drop-shadow-sm">{conditionLabel}</p>
+      <div className="absolute inset-x-5 bottom-4 flex items-end justify-between gap-2 text-white">
+        <p className="text-xl font-bold tracking-tight drop-shadow-sm lg:text-2xl">{conditionLabel}</p>
         {tempText ? (
-          <p className="tabular-nums text-2xl font-bold leading-none drop-shadow-sm">{tempText}</p>
+          <p className="tabular-nums text-3xl font-bold leading-none drop-shadow-sm lg:text-4xl">{tempText}</p>
         ) : null}
       </div>
     </div>

@@ -12,7 +12,7 @@ interface HeaderBarProps {
 export function HeaderBar({ language, t, onLanguageChange, disabled = false }: HeaderBarProps) {
   return (
     <header className="border-b border-border bg-surface">
-      <div className="mx-auto flex max-w-[540px] items-center justify-between gap-2.5 px-4 py-3">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-2.5">
           <div
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand text-white"

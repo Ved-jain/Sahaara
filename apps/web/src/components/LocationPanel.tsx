@@ -171,7 +171,7 @@ export function LocationPanel({
               onClick={handleGpsLookup}
               disabled={locatingGps}
               aria-busy={locatingGps}
-              className="inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-5 py-3 text-lg font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-70"
+              className="inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-6 py-3 text-lg font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-70 sm:w-auto"
             >
               <LocateFixed className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>{locatingGps ? t.locatingGps : t.useCurrentLocation}</span>
@@ -189,7 +189,7 @@ export function LocationPanel({
 
           <div className="mt-5">
             <h3 className="text-base font-bold text-ink">{t.popularCitiesHeading}</h3>
-            <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               {CITY_PRESETS.map(preset => {
                 const isSelected =
                   selectedLocation?.source === 'preset' &&

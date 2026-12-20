@@ -567,7 +567,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
         : 'More weather details & hourly view';
 
   return (
-    <div className="min-h-dvh bg-canvas pb-24 text-ink">
+    <div className="min-h-dvh bg-canvas pb-24 text-ink md:pb-10">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-brand focus:px-4 focus:py-3 focus:text-base focus:font-bold focus:text-white"
@@ -577,7 +577,9 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
 
       <HeaderBar language={language} t={t} onLanguageChange={handleLanguageChange} />
 
-      <main id="main-content" className="mx-auto max-w-[540px] space-y-4 px-4 py-4">
+      <BottomTabs activeTab={activeTab} t={t} onSelectTab={setActiveTab} />
+
+      <main id="main-content" className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
         {activeTab === 'today' ? (
           <>
             <LocationPanel
@@ -635,41 +637,47 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                   </div>
                 ) : null}
 
-                <AdvisoryCard
-                  advisory={displayedEnv.advisory}
-                  current={displayedEnv.current}
-                  weatherFresh={weatherFresh}
-                  airFresh={airFresh}
-                  timeZone={preferences.timeZone}
-                  precautions={precautions}
-                  spokenCommandText={spokenCommandText}
-                  apnapan={apnapanProfile}
-                  client={client}
-                  language={language}
-                  t={t}
-                  voice={displayedVoice}
-                  voiceLoading={demoScenario === 'live' ? voiceLoading : false}
-                  voiceFetchError={demoScenario === 'live' ? voiceFetchError : null}
-                  onRefreshVoice={() => fetchVoice(displayedEnv.voiceTemplateId, language)}
-                />
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+                  <div className="lg:col-span-7">
+                    <AdvisoryCard
+                      advisory={displayedEnv.advisory}
+                      current={displayedEnv.current}
+                      weatherFresh={weatherFresh}
+                      airFresh={airFresh}
+                      timeZone={preferences.timeZone}
+                      precautions={precautions}
+                      spokenCommandText={spokenCommandText}
+                      apnapan={apnapanProfile}
+                      client={client}
+                      language={language}
+                      t={t}
+                      voice={displayedVoice}
+                      voiceLoading={demoScenario === 'live' ? voiceLoading : false}
+                      voiceFetchError={demoScenario === 'live' ? voiceFetchError : null}
+                      onRefreshVoice={() => fetchVoice(displayedEnv.voiceTemplateId, language)}
+                    />
+                  </div>
 
-                <WhereAndWhenCard
-                  windowResult={displayedEnv.window}
-                  advisoryStatus={displayedEnv.advisory.status}
-                  comparison={comparison}
-                  colonies={colonySuggestions}
-                  selectedCoords={selectedLocation}
-                  visibilityM={displayedEnv.current?.visibilityM}
-                  weatherFresh={weatherFresh}
-                  timeZone={preferences.timeZone}
-                  durationMinutes={preferences.durationMinutes}
-                  language={language}
-                  t={t}
-                  onSelectColony={handleSelectColony}
-                  onOpenPreferences={handleOpenPreferencesFromWindow}
-                />
+                  <div className="lg:col-span-5">
+                    <WhereAndWhenCard
+                      windowResult={displayedEnv.window}
+                      advisoryStatus={displayedEnv.advisory.status}
+                      comparison={comparison}
+                      colonies={colonySuggestions}
+                      selectedCoords={selectedLocation}
+                      visibilityM={displayedEnv.current?.visibilityM}
+                      weatherFresh={weatherFresh}
+                      timeZone={preferences.timeZone}
+                      durationMinutes={preferences.durationMinutes}
+                      language={language}
+                      t={t}
+                      onSelectColony={handleSelectColony}
+                      onOpenPreferences={handleOpenPreferencesFromWindow}
+                    />
+                  </div>
+                </div>
 
-                <section className="rounded-2xl border border-border bg-surface p-4">
+                <section className="rounded-2xl border border-border bg-surface p-4 lg:p-5">
                   <button
                     type="button"
                     aria-expanded={moreDetailsOpen}
@@ -685,7 +693,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                   </button>
 
                   {moreDetailsOpen ? (
-                    <div className="mt-4 space-y-4 border-t border-border pt-4">
+                    <div className="mt-4 grid grid-cols-1 gap-4 border-t border-border pt-4 lg:grid-cols-2 lg:items-start">
                       <EnvironmentDepthCard
                         current={displayedEnv.current}
                         baseline={displayedBaseline}
@@ -729,81 +737,91 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
         ) : null}
 
         {activeTab === 'walk' ? (
-          <>
-            <WalkingZone
-              language={language}
-              client={client}
-              familyLinks={familyLinks}
-              current={displayedEnv?.current ?? null}
-              weatherFresh={weatherFresh}
-              apnapan={apnapanProfile}
-            />
-            <HistoricalReplayPanel client={client} language={language} />
-          </>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            <div className="lg:col-span-7">
+              <WalkingZone
+                language={language}
+                client={client}
+                familyLinks={familyLinks}
+                current={displayedEnv?.current ?? null}
+                weatherFresh={weatherFresh}
+                apnapan={apnapanProfile}
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <HistoricalReplayPanel client={client} language={language} />
+            </div>
+          </div>
         ) : null}
 
         {activeTab === 'family' ? (
-          <>
-            <ApnapanStudio
-              language={language}
-              client={client}
-              mode="onboarding"
-              onOpenSettings={() => setActiveTab('settings')}
-              onProfileChange={setApnapanProfile}
-            />
-            <FamilyPanel
-              language={language}
-              adult={client}
-              family={familyClient}
-              onAdultLinks={setFamilyLinks}
-            />
-          </>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            <div className="lg:col-span-7">
+              <ApnapanStudio
+                language={language}
+                client={client}
+                mode="onboarding"
+                onOpenSettings={() => setActiveTab('settings')}
+                onProfileChange={setApnapanProfile}
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <FamilyPanel
+                language={language}
+                adult={client}
+                family={familyClient}
+                onAdultLinks={setFamilyLinks}
+              />
+            </div>
+          </div>
         ) : null}
 
         {activeTab === 'settings' ? (
-          <>
-            <ApnapanStudio
-              language={language}
-              client={client}
-              mode="settings"
-              onProfileChange={setApnapanProfile}
-            />
-
-            {selectedLocation ? (
-              <PreferencesPanel
-                preferences={preferences}
-                t={t}
-                open={prefsOpen}
-                saving={savingPrefs}
-                savedMessage={prefsSavedMessage}
-                saveError={prefsSaveError}
-                onToggleOpen={() => {
-                  setPrefsOpen(open => !open);
-                  setPrefsSavedMessage(null);
-                  setPrefsSaveError(null);
-                }}
-                onSave={handleSavePreferences}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            <div className="lg:col-span-7">
+              <ApnapanStudio
+                language={language}
+                client={client}
+                mode="settings"
+                onProfileChange={setApnapanProfile}
               />
-            ) : null}
+            </div>
 
-            <DemoPreviewBar
-              scenario={demoScenario}
-              t={t}
-              onChange={next => {
-                setDemoScenario(next);
-                setNowMs(Date.now());
-                setActiveTab('today');
-              }}
-            />
-          </>
+            <div className="space-y-5 lg:col-span-5">
+              <DemoPreviewBar
+                scenario={demoScenario}
+                t={t}
+                onChange={next => {
+                  setDemoScenario(next);
+                  setNowMs(Date.now());
+                  setActiveTab('today');
+                }}
+              />
+
+              {selectedLocation ? (
+                <PreferencesPanel
+                  preferences={preferences}
+                  t={t}
+                  open={prefsOpen}
+                  saving={savingPrefs}
+                  savedMessage={prefsSavedMessage}
+                  saveError={prefsSaveError}
+                  onToggleOpen={() => {
+                    setPrefsOpen(open => !open);
+                    setPrefsSavedMessage(null);
+                    setPrefsSaveError(null);
+                  }}
+                  onSave={handleSavePreferences}
+                />
+              ) : null}
+            </div>
+          </div>
         ) : null}
       </main>
 
-      <footer className="mx-auto max-w-[540px] px-4 pb-6 pt-1 text-center text-sm text-ink-muted">
+      <footer className="mx-auto max-w-6xl px-4 pb-6 pt-3 text-center text-sm text-ink-muted sm:px-6 lg:px-8">
         <p>{t.footerScopeNote}</p>
       </footer>
-
-      <BottomTabs activeTab={activeTab} t={t} onSelectTab={setActiveTab} />
     </div>
   );
 }

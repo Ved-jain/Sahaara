@@ -20,10 +20,9 @@ export function BottomTabs({ activeTab, t, onSelectTab }: BottomTabsProps) {
   return (
     <nav
       aria-label={t.mainTabsLabel}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur-sm"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      className="z-40 border-border bg-surface/95 backdrop-blur-sm max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:border-t max-md:pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:z-30 md:border-b"
     >
-      <div className="mx-auto grid max-w-[540px] grid-cols-4 gap-1 px-2 py-1.5">
+      <div className="mx-auto grid max-w-6xl grid-cols-4 gap-1 px-2 py-1.5 sm:px-6 md:flex md:items-center md:gap-2 md:py-2.5 lg:px-8">
         {tabs.map(({ id, label, Icon }) => {
           const active = activeTab === id;
           return (
@@ -32,7 +31,7 @@ export function BottomTabs({ activeTab, t, onSelectTab }: BottomTabsProps) {
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectTab(id)}
-              className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-xs font-bold transition-colors sm:text-sm ${
+              className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-xs font-bold transition-colors sm:text-sm md:min-h-11 md:flex-row md:gap-2 md:px-5 md:py-2 md:text-base ${
                 active
                   ? 'bg-brand text-white'
                   : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
