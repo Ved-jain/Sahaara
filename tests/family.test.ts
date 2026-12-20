@@ -83,7 +83,7 @@ test('pause rejects older GPS, duplicate sequences are ignored, and completion o
   const path = `/walks/${walk.id}`;
   const fix = { lat: zone.lat, lon: zone.lon, accuracyM: 10, at: clock(), sequence: 0 };
   assert.equal((await call(path + '/samples', adult, fix)).status, 'INSIDE');
-  await call(path + '/samples', family, fix, 404);
+  await call(path + '/samples', family, fix, 403);
   await call(path + '/pause', adult, {});
   assert.equal((await call(path + '/samples', adult, { ...fix, sequence: 1 })).phase, 'paused');
   tick(31_000);
@@ -106,8 +106,8 @@ test('Telegram links are single use and sustained real exits claim one delivery 
   const { adult, family, id } = await paired(true);
   const { url } = await call('/telegram/link', family, {});
   const token = new URL(url).searchParams.get('start')!;
-  assert.ok(service.bindTelegram(token, 12345));
-  assert.equal(service.bindTelegram(token, 54321), false);
+  assert.ok(await service.bindTelegram(token, 12345));
+  assert.equal(await service.bindTelegram(token, 54321), false);
   const zone = { lat: 28.6, lon: 77.2, radiusM: 150 };
   const walk = await call('/walks', adult, { mode: 'live', linkId: id, zone });
   const path = `/walks/${walk.id}`;
@@ -169,4 +169,25 @@ test('archive is adult-only, whitelisted, and read-only with recorded timestamps
   assert.deepEqual(await call('/family/status', family), []);
   await call('/replay/2025-12-24', family, undefined, 403);
   await call('/replay/2025-12-25', adult, undefined, 404);
+});
+
+test('Telegram webhook requires its dedicated secret and cannot replay a consumed token', async () => {
+  const secret = 'test-webhook-secret-not-a-real-token';
+  const store = memoryStore();
+  const telegram = { bot: 'test_bot', send: async () => 'sent' as const };
+  const family = familyService({ telegram });
+  const api = createApi({ store, family, environment: environmentService(store), voice: async () => null,
+    telegramWebhookSecret: secret });
+  const post = (path: string, body: object, headers = {}) => api(new Request('http://localhost/v1' + path, {
+    method: 'POST', body: JSON.stringify(body), headers,
+  }));
+  const response = await post('/devices', { role: 'family' });
+  const { token } = (await response.json()).data;
+  const headers = { Authorization: 'Bearer ' + token };
+  const link = await post('/telegram/link', {}, headers);
+  const binding = new URL((await link.json()).data.url).searchParams.get('start');
+  const update = (id: number) => ({ message: { text: '/start ' + binding, chat: { id, type: 'private' } } });
+  assert.equal((await post('/telegram/webhook', update(88), headers)).status, 403);
+  assert.equal((await post('/telegram/webhook', update(88), { 'X-Telegram-Bot-Api-Secret-Token': secret })).status, 200);
+  assert.equal(await family.bindTelegram(binding!, 99), false);
 });

@@ -35,15 +35,13 @@ export function telegramAdapter(token: string, bot: string, fetcher = fetch) {
   let polling = false;
   return {
     transport,
-    async poll(bind: (token: string, chat: number) => boolean) {
+    async poll(bind: (token: string, chat: number) => boolean | Promise<boolean>) {
       if (polling) return;
       polling = true;
       try {
         const updates = results.parse(await request('getUpdates', { offset, limit: 50, allowed_updates: ['message'] }));
         for (const update of updates.result) {
-          const message = update.message;
-          const link = /^\/start ([\w-]{32})$/.exec(message?.text ?? '')?.[1];
-          if (message?.chat.type === 'private' && link) bind(link, message.chat.id);
+          await applyTelegramUpdate(update, bind);
           offset = Math.max(offset, update.update_id + 1);
         }
       } catch {
@@ -53,4 +51,15 @@ export function telegramAdapter(token: string, bot: string, fetcher = fetch) {
       }
     },
   };
+}
+
+const startMessage = z.object({
+  message: z.object({ text: z.string(), chat: z.object({ id: z.number().int().positive(), type: z.literal('private') }) }),
+});
+
+export async function applyTelegramUpdate(value: unknown, bind: (token: string, chat: number) => boolean | Promise<boolean>) {
+  const update = startMessage.safeParse(value);
+  if (!update.success) return;
+  const start = /^\/start ([\w-]{32})$/.exec(update.data.message.text)?.[1];
+  if (start) await bind(start, update.data.message.chat.id);
 }

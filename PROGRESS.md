@@ -82,6 +82,28 @@ Backend and AWS infrastructure.
 - `npm run check` passed lint, typechecks, 20 backend/core tests, 26 web tests, and both production builds. A two-identity local HTTP smoke passed role isolation, approval, geofence status, completion, revocation, and archive retrieval.
 - AWS resources and infrastructure were left untouched during project verification. The selected Region remains Sydney and the USD 100 ceiling still applies. Hosted integration, real Telegram delivery, physical-device GPS and voice, and backtesting remain pending.
 
+### Day 3 · deployment readiness and visibility backtest
+
+- Replaced process-local family state in the Lambda path with scoped DynamoDB transactions. The default development adapter remains in memory. Pairing, consent, GPS state, and dispatch claims survive separate workers. The existing table schema is unchanged and no AWS resources were accessed or modified.
+- Validated cross-instance code consumption, alert deduplication, expiry, completion, and revocation on DynamoDB Local. `npm run check` passed lint, types, tests, and both builds. The separate emulator run passed 22 backend/core tests; the web suite passed 26 tests. Offline SAM lint passed for Sydney.
+- Verified two isolated Firefox profiles can request pairing, approve consent, share foreground GPS status, show a sustained in-app alert, observe a return and pause, complete a walk, and revoke access. Browser coordinates were injected. The [readiness review](docs/readiness.md) records privacy, permission, error-handling, and accessibility findings.
+- [Delhi IGI visibility backtest](docs/backtest.md): 1,482 matched hours, 187 observed low-visibility hours, 104 false-favourable visibility ratings (55.6%), and 117 misses of the adverse tier (62.6%). Fixed-lead visibility was missing, so the comparison uses a stitched archive and does not validate advance forecasts or the complete walking advisory.
+- Added the [Telegram setup and delivery test](docs/telegram.md). Webhook authorization and replay handling passed automated tests. Live Telegram delivery remains unverified pending a consenting recipient and configured test bot.
+- Sydney project verification and AWS deployment remain pending. The USD 100 ceiling holds. Physical-phone GPS, audible Hindi playback, and a hosted smoke test remain open.
+
+### Final local release preparation
+
+- Reworded the Hindi and English dashboard, outlook, and favourable voice template as forecast estimates. The copy warns that the model can miss local fog. The release preserves rule v1 and the backtest denominators. Stale favourable windows are withheld, and earlier favourable speech is replaced by the applicable advisory.
+- Added [local phone HTTPS](docs/phone-test.md) with an IP-bound temporary certificate and same-origin API proxy. Verified from the computer that the test CA validates TLS, default trust rejects the CA, HTTPS onboarding succeeds, and Vite returns HTTP 403 for the private key path. Physical-phone GPS and audible Hindi output still require a phone.
+- Firefox verified keyboard skip navigation, narrow layout, reduced-motion mode, and one simulated departure reminder. Axe reported zero WCAG 2/2.1 A/AA violations on the tested dashboard and expanded family/replay screens. This is an automated scan, with manual screen-reader and phone checks still pending.
+- Added the [architecture](docs/architecture.md), [reproducible demo](docs/demo.md), and [Sydney deployment runbook](docs/deploy.md). The runbook keeps credentials out of shell arguments, requires change-set review, and retains the USD 100 ceiling. No AWS calls, deployment, or resource changes were made.
+- Telegram setup and actual receipt are pending a dedicated test bot and consenting private chat. Webhook checks, linked-chat authorization, delivery failure handling, and deduplication remain covered locally.
+- Final verification passed lint, types, 27 web tests, both production builds, and 22 backend/core tests including the separate DynamoDB Local run. Sydney SAM lint passed offline.
+
+### Local hackathon submission · December 20
+
+- Prepared the [architecture](docs/architecture.md), [2 minute 45 second demo](docs/demo.md), [local phone HTTPS setup](docs/phone-test.md), [visibility backtest](docs/backtest.md), [Telegram guide](docs/telegram.md), [readiness review](docs/readiness.md), and [submission writeup](docs/submission.md) from `day3-deployment-readiness` alongside persistent DynamoDB family sharing (`family-store.ts`).
+
 ## Ved
 
 Frontend and integration.

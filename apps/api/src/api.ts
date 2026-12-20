@@ -1,6 +1,7 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { HttpError } from './http-error.js';
+import { applyTelegramUpdate } from './telegram.js';
 import { historicalReplay } from './historical-replay.js';
 import type { familyService, Principal } from './family.js';
 import { assess, compareUpcomingHour, findWindow } from '../../../packages/core/src/index.js';
@@ -139,8 +140,8 @@ async function jsonBody(request: Request) {
   }
 }
 
-export function createApi(options: { store: Store; environment: ReturnType<typeof environmentService>; voice: Voice; family?: ReturnType<typeof familyService>; apnapan?: ApnapanVoiceService }) {
-  const { store, environment, voice, family, apnapan } = options;
+export function createApi(options: { store: Store; environment: ReturnType<typeof environmentService>; voice: Voice; family?: ReturnType<typeof familyService>; apnapan?: ApnapanVoiceService; telegramWebhookSecret?: string }) {
+  const { store, environment, voice, family, apnapan, telegramWebhookSecret } = options;
   const rateLimits = new Map<string, { count: number; resetAt: number }>();
 
   function enforceRateLimit(key: string, max: number, windowMs: number) {
@@ -169,8 +170,16 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
   async function route(request: Request, ip: string) {
     const { pathname: path, searchParams: query } = new URL(request.url);
     const { method } = request;
+    if (method === 'POST' && path === '/v1/telegram/webhook' && family && telegramWebhookSecret) {
+      const header = request.headers.get('x-telegram-bot-api-secret-token') ?? '';
+      const given = Buffer.from(digest(header), 'hex');
+      const expected = Buffer.from(digest(telegramWebhookSecret), 'hex');
+      if (!timingSafeEqual(given, expected)) throw new HttpError(403, 'FORBIDDEN', 'Invalid webhook authorization.');
+      await applyTelegramUpdate(await jsonBody(request), family.bindTelegram);
+      return { data: { ok: true } };
+    }
     if (method === 'POST' && path === '/v1/devices') {
-      if (family) family.onboarding(ip);
+      if (family) await family.onboarding(ip);
       else enforceRateLimit(`onboard:${ip}`, 30, 60_000);
       const { role } = z.strictObject({ role: family ? z.enum(['adult', 'family']) : z.literal('adult') }).parse(await jsonBody(request));
       const token = randomBytes(32).toString('hex');
@@ -329,7 +338,11 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
   }
 
   return async (request: Request, requestId: string = randomUUID(), ip = 'loopback') => {
-    const headers = { 'Cache-Control': 'no-store' };
+    const headers = {
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    };
     try {
       const { data, status = 200 } = await route(request, ip);
       return Response.json({ data, requestId }, { status, headers });

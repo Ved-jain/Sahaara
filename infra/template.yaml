@@ -20,6 +20,25 @@ Parameters:
   CustomVoiceUrl:
     Type: String
     Default: ''
+  FamilyStateSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '^$|^[0-9a-fA-F]{64}$'
+  TelegramBotToken:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '^$|^[0-9]+:[A-Za-z0-9_-]+$'
+  TelegramBotUsername:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[A-Za-z0-9_]{5,32}$'
+  TelegramWebhookSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+    AllowedPattern: '^$|^[A-Za-z0-9_-]{32,256}$'
 Resources:
   Api:
     Type: AWS::Serverless::HttpApi
@@ -92,6 +111,10 @@ Resources:
           HINDI_VOICE: !Ref HindiVoice
           ELEVENLABS_API_KEY: !Ref ElevenLabsApiKey
           CUSTOM_VOICE_URL: !Ref CustomVoiceUrl
+          FAMILY_STATE_SECRET: !Ref FamilyStateSecret
+          TELEGRAM_BOT_TOKEN: !Ref TelegramBotToken
+          TELEGRAM_BOT_USERNAME: !Ref TelegramBotUsername
+          TELEGRAM_WEBHOOK_SECRET: !Ref TelegramWebhookSecret
       LoggingConfig:
         LogGroup: !Ref ApiLogs
       Policies:
@@ -99,6 +122,14 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
               Resource: !GetAtt StateTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:ConditionCheckItem, dynamodb:DeleteItem]
+              Resource: !GetAtt StateTable.Arn
+              Condition:
+                ForAllValues:StringLike:
+                  dynamodb:LeadingKeys: ['FAMILY#*']
+                StringEquals:
+                  dynamodb:EnclosingOperation: TransactWriteItems
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject]
               Resource:
@@ -135,6 +166,30 @@ Resources:
         ApnapanSpeak:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Path: /v1/apnapan/speak, Method: POST }
+        PairRequests:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/pairing/requests, Method: GET }
+        PairActions:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: '/v1/pairing/{proxy+}', Method: POST }
+        FamilyStatus:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/family/status, Method: GET }
+        StartWalk:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/walks, Method: POST }
+        WalkActions:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: '/v1/walks/{proxy+}', Method: POST }
+        WalkStatus:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: '/v1/walks/{id}/status', Method: GET }
+        TelegramStatus:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/telegram/status, Method: GET }
+        TelegramActions:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: '/v1/telegram/{proxy+}', Method: POST }
         HistoricalReplay:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Path: /v1/replay/2025-12-24, Method: GET }

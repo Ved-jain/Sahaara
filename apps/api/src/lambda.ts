@@ -12,6 +12,9 @@ import type { AudioBlobStore } from './chatterbox.js';
 import { elevenLabsService } from './elevenlabs.js';
 import { environmentService } from './environment.js';
 import type { Store } from './environment.js';
+import { familyService } from './family.js';
+import { dynamoFamilyStore } from './family-store.js';
+import { telegramAdapter } from './telegram.js';
 
 const tableName = process.env.TABLE_NAME;
 const bucket = process.env.AUDIO_BUCKET;
@@ -132,7 +135,22 @@ const apnapan = apnapanVoiceService({
   blobStore: s3AudioStore,
   elevenLabs: elevenLabsService(),
 });
-const api = createApi({ store, environment, voice, apnapan });
+const familySecret = process.env.FAMILY_STATE_SECRET;
+const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+const botToken = process.env.TELEGRAM_BOT_TOKEN;
+const botUsername = process.env.TELEGRAM_BOT_USERNAME;
+const telegram = botToken && botUsername && webhookSecret && /^[\w-]{32,256}$/.test(webhookSecret)
+  ? telegramAdapter(botToken, botUsername).transport : undefined;
+const family = tableName && familySecret && familySecret.length >= 32
+  ? familyService({ store: dynamoFamilyStore(dynamo, tableName), secret: familySecret, telegram }) : undefined;
+const api = createApi({
+  store,
+  environment,
+  voice,
+  apnapan,
+  family,
+  telegramWebhookSecret: telegram ? webhookSecret : undefined,
+});
 
 export async function handler(event: APIGatewayProxyEventV2 | ScheduledEvent) {
   if ('source' in event) {
@@ -172,6 +190,6 @@ export async function handler(event: APIGatewayProxyEventV2 | ScheduledEvent) {
   const url = `https://sahaara.invalid${event.rawPath}${event.rawQueryString ? `?${event.rawQueryString}` : ''}`;
   const response = await api(new Request(url, {
     method, headers, body: method === 'GET' || method === 'HEAD' ? undefined : body || undefined,
-  }), event.requestContext.requestId);
+  }), event.requestContext.requestId, event.requestContext.http.sourceIp);
   return { statusCode: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
 }

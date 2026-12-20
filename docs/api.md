@@ -19,7 +19,7 @@ The window is either `{status:"FOUND",start,end,runStart,runEnd,evaluatedAt,mode
 
 Pass the returned `voiceTemplateId` to the voice route and use the selected language. `status` is `available` or `unavailable`. Always render `text` and show playback only when `audioUrl` is present. Signed audio expires after five minutes. Local mode always returns text. Voice IDs are the four advisory statuses plus `zone_exit` and `zone_uncertain`.
 
-## Walking and family sharing · local only
+## Walking and family sharing
 
 Private and simulated walks keep fixes on the device. A live walk can explicitly share with one approved link. The server holds its zone in memory, applies the common geofence reducer, and keeps counters and the most recent derived fix without retaining a GPS trail. Family devices receive only a walking state, update and end times, and permissioned alert status. A valid fix can move the walk back into an active state after a pause. Updates are stale after 30 seconds, and a walk expires at two hours or device or link expiry, whichever comes first. Completed summaries remain visible for 30 minutes unless the link is revoked sooner.
 
@@ -36,14 +36,14 @@ Private and simulated walks keep fixes on the device. A live walk can explicitly
 | GET /walks/:id/status | Owner or approved family device. |
 | GET /family/status | Family. Returns permitted active, paused, uncertain, and recent completed walk summaries. |
 
-Pairing state and tokens use local in-memory adapters. A process restart clears them. The family browser token uses a separate session storage key from the adult token.
+The default local adapters keep state in memory, so a process restart clears it. The prepared Lambda adapter uses the existing DynamoDB table with a stable `FAMILY_STATE_SECRET` when enabled. Pairing claims, consent checks, state transitions, and alert claims use conditional transactions against bounded device indexes. Each link exposes its latest walk summary. On completion or revocation the exact zone is deleted in the same transaction. Automatic expiry enforces access at read time, independently of asynchronous TTL cleanup. The family browser token uses a separate session storage key from the adult token.
 
-## Telegram · local only
+## Telegram
 
-Family devices can request a single-use Start link with `POST /telegram/link`, inspect binding with `GET /telegram/status`, and disconnect with `POST /telegram/unlink`. The local server polls the configured bot for private-chat Start commands. Credentials are server-side. A confirmed outside episode must remain outside for 30 additional seconds with fresh fixes before it can create an alert. Delivery is attempted once when adult alert consent is active and the family chat is linked. The dashboard distinguishes in-app only, pending, sent, failed, and uncertain delivery. A timeout is never automatically resent.
+Family devices can request a single-use Start link with `POST /telegram/link`, inspect binding with `GET /telegram/status`, and disconnect with `POST /telegram/unlink`. The local server polls the configured bot for private-chat Start commands. The prepared Lambda adapter accepts private-chat Start updates at `POST /telegram/webhook` after validating Telegram’s secret header. Credentials are server-side. A confirmed outside episode must remain outside for 30 additional seconds with fresh fixes before it can create an alert. Delivery is attempted once when adult alert consent is active and the family chat is linked. The dashboard distinguishes in-app only, pending, sent, failed, and uncertain delivery. A timeout is never automatically resent.
 
 ## Relative forecast and historical replay
 
 `relativeForecast` is either null or `{validAt,usAqi,visibilityM,advisory}`. It is a separate, single daylight forecast hour from the next 24 hours, offered only when no favourable window exists and both sources are fresh. The candidate improves one of AQI or visibility without worsening the other and has visibility of at least 1,000 m. Its absolute advisory uses rule v1. The current advisory, favourable-window decision, and voice template are independent of this comparison.
 
-`GET /replay/2025-12-24` is adult-only and local. It serves 48 actual Delhi airport (`VIDP`) observations on December 24, 2025 UTC from the [Iowa Environmental Mesonet archive](https://mesonet.agron.iastate.edu/request/download.phtml?network=IN__ASOS), with the exact request URL in the response. IEM visibility in miles is converted to approximate metres. The display uses IST, leaves AQI unavailable, and has no live advisory or alert integration.
+`GET /replay/2025-12-24` is adult-only and available when the family API is enabled or in Lambda replay mode. It serves 48 actual Delhi airport (`VIDP`) observations on December 24, 2025 UTC from the [Iowa Environmental Mesonet archive](https://mesonet.agron.iastate.edu/request/download.phtml?network=IN__ASOS), with the exact request URL in the response. IEM visibility in miles is converted to approximate metres. The display uses IST, leaves AQI unavailable, and has no live advisory or alert integration.
