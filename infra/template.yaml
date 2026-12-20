@@ -39,6 +39,12 @@ Resources:
         'POST /v1/devices':
           ThrottlingBurstLimit: 3
           ThrottlingRateLimit: 1
+        'POST /v1/apnapan/clone':
+          ThrottlingBurstLimit: 4
+          ThrottlingRateLimit: 0.5
+        'POST /v1/apnapan/speak':
+          ThrottlingBurstLimit: 8
+          ThrottlingRateLimit: 1
   StateTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -127,6 +133,9 @@ Resources:
         ApnapanSpeak:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Path: /v1/apnapan/speak, Method: POST }
+        HistoricalReplay:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Path: /v1/replay/2025-12-24, Method: GET }
   RefreshFunction:
     Type: AWS::Serverless::Function
     Properties:

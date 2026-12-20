@@ -10,6 +10,7 @@ export interface ApnapanProfile {
   greetingDataUrl: string | null;
   elevenLabsVoiceId: string | null;
   voiceKind?: 'cloned' | 'narrator' | null;
+  shareCode?: string | null;
   updatedAt: string;
 }
 
@@ -52,6 +53,10 @@ export function loadApnapanProfile(): ApnapanProfile | null {
           : typeof parsed.elevenLabsVoiceId === 'string' && parsed.elevenLabsVoiceId.trim()
             ? 'cloned'
             : null,
+      shareCode:
+        typeof parsed.shareCode === 'string' && /^[0-9A-F]{6}$/i.test(parsed.shareCode.trim())
+          ? parsed.shareCode.trim().toUpperCase()
+          : null,
       updatedAt: parsed.updatedAt,
     };
   } catch {
@@ -153,7 +158,10 @@ export function buildSpokenGuidanceText(
     : '';
   const extra = precautions.map(p => p.text).join(isHi ? '। ' : '. ');
   const combined = `${intro}${baseText}${extra ? (isHi ? ` ${extra}।` : ` ${extra}.`) : ''}`.trim();
-  return combined;
+  if (combined.length <= 460) return combined;
+  const slice = combined.slice(0, 459);
+  const boundary = slice.lastIndexOf(' ');
+  return `${(boundary > 200 ? slice.slice(0, boundary) : slice).trimEnd()}।`.replace(/\.।$/, '.');
 }
 
 /** Decodes base64 audio returned by `/v1/apnapan/speak` into an object URL for playback. */

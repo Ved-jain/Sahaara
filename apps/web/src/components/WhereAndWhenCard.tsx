@@ -3,13 +3,14 @@ import type { RelativeForecast } from '../../../../packages/core/src/index';
 import type { AdvisoryStatus, Coordinates, Language, WindowResult } from '../api/types';
 import type { ColonySuggestion } from '../data/delhiColonies';
 import type { Translations } from '../i18n/translations';
-import { formatTimeInZone, formatVisibility } from '../utils/format';
+import { formatTimeInZone, formatVisibility, roundCoarseCoordinate } from '../utils/format';
 
 interface WhereAndWhenCardProps {
   windowResult: WindowResult;
   advisoryStatus: AdvisoryStatus;
   comparison: RelativeForecast | null;
   colonies: ColonySuggestion[];
+  selectedCoords?: Coordinates | null;
   visibilityM: number | null | undefined;
   weatherFresh: boolean;
   timeZone: string;
@@ -25,6 +26,7 @@ export function WhereAndWhenCard({
   advisoryStatus,
   comparison,
   colonies,
+  selectedCoords = null,
   visibilityM,
   weatherFresh,
   timeZone,
@@ -126,30 +128,42 @@ export function WhereAndWhenCard({
         </div>
 
         <ul className="mt-3 space-y-2">
-          {colonies.map(item => (
-            <li
-              key={item.colony.id}
-              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-surface-subtle px-4 py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="text-base font-bold text-ink">{item.title}</p>
-                <p className="mt-0.5 text-sm leading-snug text-ink-muted">{item.guidance}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectColony(
-                    { lat: item.colony.lat, lon: item.colony.lon },
-                    item.colony.nameEn,
-                    item.colony.nameHi,
-                  )
-                }
-                className="min-h-11 shrink-0 rounded-xl bg-black px-3.5 py-2 text-sm font-bold text-white hover:bg-brand-hover"
+          {colonies.map(item => {
+            const sameCell =
+              selectedCoords != null &&
+              roundCoarseCoordinate(selectedCoords.lat) === roundCoarseCoordinate(item.colony.lat) &&
+              roundCoarseCoordinate(selectedCoords.lon) === roundCoarseCoordinate(item.colony.lon);
+            return (
+              <li
+                key={item.colony.id}
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-surface-subtle px-4 py-3"
               >
-                {hi ? 'चुनें' : 'Select'}
-              </button>
-            </li>
-          ))}
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-bold text-ink">{item.title}</p>
+                  <p className="mt-0.5 text-sm leading-snug text-ink-muted">{item.guidance}</p>
+                </div>
+                {sameCell ? (
+                  <span className="shrink-0 rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-ink-muted">
+                    {hi ? 'यही मौसम क्षेत्र' : 'Same weather area'}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectColony(
+                        { lat: item.colony.lat, lon: item.colony.lon },
+                        item.colony.nameEn,
+                        item.colony.nameHi,
+                      )
+                    }
+                    className="min-h-11 shrink-0 rounded-xl bg-black px-3.5 py-2 text-sm font-bold text-white hover:bg-brand-hover"
+                  >
+                    {hi ? 'चुनें' : 'Select'}
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
     </section>

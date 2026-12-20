@@ -142,14 +142,20 @@ export interface ApnapanStatusResponse {
   canClone?: boolean;
   tier?: string | null;
   voices?: ApnapanVoiceOption[];
+  sharedVoice?: {
+    voiceId: string;
+    speakerName: string;
+  };
 }
 
 export interface ApnapanCloneResponse {
   voiceId: string;
   speakerName: string;
+  shareCode?: string;
 }
 
 export interface ApnapanSpeakResponse {
-  audioBase64: string;
+  audioBase64?: string;
+  audioUrl?: string;
   contentType: string;
 }

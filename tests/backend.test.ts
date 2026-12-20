@@ -243,12 +243,29 @@ test('server-side Apnapan status, voice cloning upload, and speech routes work w
   form.append('file', new Blob(['mock-audio-bytes'], { type: 'audio/webm' }), 'sample.webm');
   const cloneRes = await request('/apnapan/clone', { method: 'POST', headers, body: form });
   assert.equal(cloneRes.status, 201);
-  assert.deepEqual((await cloneRes.json()).data, { voiceId: 'voice_test_123', speakerName: 'Ved' });
+  const cloneData = (await cloneRes.json()).data;
+  assert.equal(cloneData.voiceId, 'voice_test_123');
+  assert.equal(cloneData.speakerName, 'Ved');
+  assert.match(cloneData.shareCode, /^[0-9A-F]{6}$/);
   assert.equal(capturedSpeaker, 'Ved');
+
+  const otherDevice = await request('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) });
+  const { data: { token: otherToken } } = await otherDevice.json();
+  const otherHeaders = { Authorization: `Bearer ${otherToken}` };
+  assert.equal((await request('/apnapan/speak', {
+    method: 'POST',
+    headers: otherHeaders,
+    body: JSON.stringify({ voiceId: 'voice_test_123', text: 'सुबह की हवा ठंडी है।', language: 'hi' }),
+  })).status, 403);
+
+  const claimRes = await request(`/apnapan/status?shareCode=${cloneData.shareCode}`, { headers: otherHeaders });
+  assert.equal(claimRes.status, 200);
+  assert.deepEqual((await claimRes.json()).data.sharedVoice, { voiceId: 'voice_test_123', speakerName: 'Ved' });
+  assert.equal((await request('/replay/2025-12-24', { headers: otherHeaders })).status, 200);
 
   const speakRes = await request('/apnapan/speak', {
     method: 'POST',
-    headers,
+    headers: otherHeaders,
     body: JSON.stringify({ voiceId: 'voice_test_123', text: 'सुबह की हवा ठंडी है।', language: 'hi' }),
   });
   assert.equal(speakRes.status, 200);
@@ -354,4 +371,22 @@ test('chatterbox custom voice clones WAV, chunks long Hindi text, caches, and me
   assert.equal(gpuHealthCalls, 1);
   assert.equal(gpuSpeakCalls, 1);
   assert.equal(gpuSpoken.contentType, 'audio/wav');
+
+  const memStore = memoryAudioBlobStore();
+  const s3SignedService = apnapanVoiceService({
+    blobStore: {
+      ...memStore,
+      async getSignedUrl(key) { return `https://s3.example.test/${key}`; },
+    },
+    customVoiceUrl: 'http://127.0.0.1:8008',
+    fetcher: async url => String(url).endsWith('/prepare')
+      ? Response.json({ ok: true })
+      : Response.json({ audioBase64: buildTinyWav(8).toString('base64'), contentType: 'audio/wav' }),
+  });
+  const signedClone = await s3SignedService.cloneVoice({
+    speakerName: 'Ved', audioBytes: buildTinyWav(5), contentType: 'audio/wav', filename: 'ved.wav',
+  });
+  const signedSpoken = await s3SignedService.synthesizeSpeech({ voiceId: signedClone.voiceId, text: 'नमस्ते।', language: 'hi' });
+  assert.match(signedSpoken.audioUrl ?? '', /^https:\/\/s3\.example\.test\/voice\/apnapan\/tts\/.*\.wav$/);
+  assert.equal(signedSpoken.audioBase64, undefined);
 });

@@ -138,7 +138,7 @@ export function LocationPanel({
               type="button"
               aria-expanded={pickerOpen}
               onClick={onTogglePicker}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#CFE6DD]"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#E5E5E5]"
             >
               {pickerOpen ? (
                 <>

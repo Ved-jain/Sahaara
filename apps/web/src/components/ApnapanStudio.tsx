@@ -57,6 +57,9 @@ export function ApnapanStudio({
   const [voiceKind, setVoiceKind] = useState<'cloned' | 'narrator' | null>(
     () => profile?.voiceKind ?? null,
   );
+  const [shareCode, setShareCode] = useState<string | null>(() => profile?.shareCode ?? null);
+  const [claimInput, setClaimInput] = useState('');
+  const [claimingCode, setClaimingCode] = useState(false);
   const [serverStatus, setServerStatus] = useState<ApnapanStatusResponse | null>(null);
   const [selectedNarratorId, setSelectedNarratorId] = useState<string>(
     () => (profile?.voiceKind === 'narrator' && profile.elevenLabsVoiceId) || '',
@@ -131,6 +134,11 @@ export function ApnapanStudio({
             : `${name || 'परिवार'} की क्लोन की गई अपनी आवाज़ तैयार है — होम स्क्रीन पर पूरा मौसम इसी आवाज़ में बोलेगा।`,
         activeClipDesc: (name: string) =>
           `${name || 'परिवार'} की ऑडियो सहेजी गई है। AI वॉइस क्लोनिंग जोड़ने या ऑडियो बदलने के लिए सेटिंग्स खोलें।`,
+        shareCodeLabel: 'दूसरे फ़ोन पर जोड़ने का 6-अक्षर कोड',
+        claimHeading: 'परिवार ने आवाज़ का कोड भेजा है?',
+        claimPlaceholder: '6-अक्षर कोड (जैसे A1B2C3)',
+        claimBtn: 'कोड से आवाज़ जोड़ें',
+        claimInvalid: 'कृपया 6 अक्षर/अंक का सही कोड लिखें।',
         changeInSettingsBtn: 'सेटिंग्स में आवाज़ बदलें',
       }
     : {
@@ -182,7 +190,12 @@ export function ApnapanStudio({
             ? `${name || 'Family'}’s greeting + AI narrator are connected on Today.`
             : `${name || 'Family'}’s custom cloned voice is active — daily weather & precautions speak in this voice.`,
         activeClipDesc: (name: string) =>
-          `${name || 'Family'}’s clip is saved. Open Settings to change your recording or connect ElevenLabs voice cloning.`,
+          `${name || 'Family'}’s clip is saved. Open Settings to change your recording or connect custom voice cloning.`,
+        shareCodeLabel: 'Share this 6-char code with grandfather’s phone',
+        claimHeading: 'Have a voice share code from family?',
+        claimPlaceholder: '6-char code (e.g. A1B2C3)',
+        claimBtn: 'Connect family voice',
+        claimInvalid: 'Enter the 6-character letters/digits voice code.',
         changeInSettingsBtn: 'Change audio in Settings',
       };
 
@@ -262,10 +275,12 @@ export function ApnapanStudio({
         const result = await client.cloneApnapanVoice(sampleBlob, speakerLabel);
         setVoiceId(result.voiceId);
         setVoiceKind('cloned');
+        setShareCode(result.shareCode ?? null);
         commitProfile({
           ...currentProfile,
           elevenLabsVoiceId: result.voiceId,
           voiceKind: 'cloned',
+          shareCode: result.shareCode ?? null,
           updatedAt: new Date().toISOString(),
         });
         setStatusNote(copy.clonedMsg);
@@ -287,28 +302,63 @@ export function ApnapanStudio({
   }
 
   async function applyAudioSample(rawBlob: Blob) {
-    setCloning(true);
     setErrorNote(null);
     setStatusNote(copy.cloningBtn);
     setVoiceId(null);
     setVoiceKind(null);
+    setShareCode(null);
 
+    const prepared = await prepareVoiceSampleForCloning(rawBlob);
+    lastBlobRef.current = prepared;
+    const dataUrl = await blobToDataUrl(prepared);
+    setGreetingDataUrl(dataUrl);
+    const updated: ApnapanProfile = {
+      relationKey,
+      speakerName: speakerName.trim(),
+      greetingDataUrl: dataUrl,
+      elevenLabsVoiceId: null,
+      voiceKind: null,
+      shareCode: null,
+      updatedAt: new Date().toISOString(),
+    };
+    await syncElevenLabsVoice(prepared, updated);
+  }
+
+  async function handleClaimShareCode() {
+    if (!client) return;
+    const normalized = claimInput.trim().toUpperCase();
+    if (!/^[0-9A-F]{6}$/.test(normalized)) {
+      setErrorNote(copy.claimInvalid);
+      return;
+    }
+    setClaimingCode(true);
+    setErrorNote(null);
+    setStatusNote(null);
     try {
-      const prepared = await prepareVoiceSampleForCloning(rawBlob);
-      lastBlobRef.current = prepared;
-      const dataUrl = await blobToDataUrl(prepared);
-      setGreetingDataUrl(dataUrl);
-      const updated: ApnapanProfile = {
+      const status = await client.claimApnapanShareCode(normalized);
+      if (!status.sharedVoice) {
+        setErrorNote(copy.claimInvalid);
+        return;
+      }
+      setSpeakerName(status.sharedVoice.speakerName);
+      setVoiceId(status.sharedVoice.voiceId);
+      setVoiceKind('cloned');
+      setShareCode(normalized);
+      commitProfile({
         relationKey,
-        speakerName: speakerName.trim(),
-        greetingDataUrl: dataUrl,
-        elevenLabsVoiceId: null,
-        voiceKind: null,
+        speakerName: status.sharedVoice.speakerName,
+        greetingDataUrl: null,
+        elevenLabsVoiceId: status.sharedVoice.voiceId,
+        voiceKind: 'cloned',
+        shareCode: normalized,
         updatedAt: new Date().toISOString(),
-      };
-      await syncElevenLabsVoice(prepared, updated);
+      });
+      setClaimInput('');
+      setStatusNote(copy.clonedMsg);
+    } catch (err) {
+      setErrorNote(err instanceof Error ? err.message : copy.claimInvalid);
     } finally {
-      setCloning(false);
+      setClaimingCode(false);
     }
   }
 
@@ -406,6 +456,7 @@ export function ApnapanStudio({
     setGreetingDataUrl(null);
     setVoiceId(null);
     setVoiceKind(null);
+    setShareCode(null);
     lastBlobRef.current = null;
     commitProfile(null);
     setStatusNote(copy.clearedMsg);
@@ -431,12 +482,14 @@ export function ApnapanStudio({
       const testLine = hi
         ? `नमस्ते, मैं ${name} बोल रहा हूँ। आज सैर से पहले मौसम ध्यान से देखें।`
         : `Hello, this is ${name}. Please check the morning weather before walking.`;
-      const { audioBase64, contentType } = await client.speakApnapan(voiceId, testLine, language);
-      const url = base64AudioToObjectUrl(audioBase64, contentType);
+      const { audioBase64, audioUrl, contentType } = await client.speakApnapan(voiceId, testLine, language);
+      const url = audioUrl ?? base64AudioToObjectUrl(audioBase64 ?? '', contentType);
       previewAudioRef.current?.pause();
       const audio = new Audio(url);
       previewAudioRef.current = audio;
-      audio.onended = () => URL.revokeObjectURL(url);
+      audio.onended = () => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      };
       await audio.play();
     } catch (err) {
       setErrorNote(err instanceof Error ? err.message : copy.micDenied);
@@ -493,6 +546,12 @@ export function ApnapanStudio({
                 ? copy.activeClonedDesc(profile.speakerName)
                 : copy.activeClipDesc(profile.speakerName)}
             </p>
+            {profile.shareCode ? (
+              <p className="mt-2 inline-flex items-center gap-2 rounded-lg bg-surface-subtle px-3 py-1 text-sm font-bold text-ink">
+                <span>{copy.shareCodeLabel}:</span>
+                <span className="font-mono tracking-wider">{profile.shareCode}</span>
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -694,6 +753,43 @@ export function ApnapanStudio({
           </button>
         ) : null}
       </div>
+
+      {client && serverConfigured ? (
+        <form
+          className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-canvas p-3.5"
+          onSubmit={e => {
+            e.preventDefault();
+            void handleClaimShareCode();
+          }}
+        >
+          <label htmlFor={`apnapan-share-code-${mode}`} className="min-w-[180px] flex-1 text-sm font-bold text-ink">
+            {copy.claimHeading}
+            <input
+              id={`apnapan-share-code-${mode}`}
+              name="apnapanShareCode"
+              type="text"
+              maxLength={6}
+              value={claimInput}
+              onChange={e => setClaimInput(e.target.value.toUpperCase())}
+              placeholder={copy.claimPlaceholder}
+              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface px-3 font-mono text-base uppercase text-ink"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={claimingCode || !claimInput.trim()}
+            className="min-h-11 rounded-xl border border-black bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-subtle disabled:opacity-50"
+          >
+            {copy.claimBtn}
+          </button>
+        </form>
+      ) : null}
+
+      {shareCode && mode === 'settings' ? (
+        <p className="rounded-xl bg-surface-subtle px-3.5 py-2.5 text-sm font-bold text-ink">
+          {copy.shareCodeLabel}: <span className="font-mono tracking-wider">{shareCode}</span>
+        </p>
+      ) : null}
 
       {statusNote ? (
         <p

@@ -343,6 +343,18 @@ export function createApiClient(options: ApiClientOptions = {}) {
       signal);
     },
 
+    async claimApnapanShareCode(
+      shareCode: string,
+      signal?: AbortSignal,
+    ): Promise<ApnapanStatusResponse> {
+      const query = new URLSearchParams({ shareCode: shareCode.trim().toUpperCase() });
+      return authorizedRequest<ApnapanStatusResponse>(
+        `/apnapan/status?${query}`,
+        { method: 'GET' },
+        signal,
+      );
+    },
+
     async cloneApnapanVoice(
       sample: Blob,
       speakerName: string,

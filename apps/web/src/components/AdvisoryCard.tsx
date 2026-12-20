@@ -117,7 +117,7 @@ export function AdvisoryCard({
   const playbackSessionRef = useRef(0);
 
   const [playbackState, setPlaybackState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
-  const [speechNotice, setSpeechNotice] = useState<'apnapan' | 'device' | null>(null);
+  const [speechNotice, setSpeechNotice] = useState<'apnapan' | 'device' | 'fallback' | null>(null);
   const [synthesizingAi, setSynthesizingAi] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [refreshingExpiredAudio, setRefreshingExpiredAudio] = useState(false);
@@ -174,7 +174,7 @@ export function AdvisoryCard({
     return () => {
       stopAllAudio();
     };
-  }, [audioUrl, visibleVoiceText, language, advisory.status, apnapan?.updatedAt]);
+  }, [audioUrl, visibleVoiceText, spokenCommandText, language, advisory.status, apnapan?.updatedAt]);
 
   function isAudioUrlExpired(currentVoice: VoiceResponse | null): boolean {
     if (!currentVoice?.expiresAt) return false;
@@ -182,7 +182,10 @@ export function AdvisoryCard({
     return Number.isFinite(expiry) && Date.now() >= expiry - 5_000;
   }
 
-  async function startAudioElement(urlToPlay: string, notice: 'apnapan' | 'device' | null = null) {
+  async function startAudioElement(
+    urlToPlay: string,
+    notice: 'apnapan' | 'device' | 'fallback' | null = null,
+  ) {
     const audio = audioRef.current;
     if (!audio) {
       setPlaybackError(t.voicePlaybackFailed);
@@ -202,7 +205,7 @@ export function AdvisoryCard({
     }
   }
 
-  function speakViaBrowser(textToSpeak: string, notice: 'apnapan' | 'device' = 'device') {
+  function speakViaBrowser(textToSpeak: string, notice: 'apnapan' | 'device' | 'fallback' = 'device') {
     if (!hasBrowserSpeech) {
       setPlaybackState('ended');
       return;
@@ -246,34 +249,54 @@ export function AdvisoryCard({
     }
   }
 
-  async function playGreetingThenGuidance() {
+  async function playGreetingClip(): Promise<boolean> {
     if (!apnapan?.greetingDataUrl) return false;
     try {
       const greeting = new Audio(apnapan.greetingDataUrl);
       greetingAudioRef.current = greeting;
       setSpeechNotice('apnapan');
       setPlaybackState('playing');
-      greeting.onended = () => {
-        if (greetingAudioRef.current !== greeting) return;
-        greetingAudioRef.current = null;
-        if (audioUrl) {
-          void startAudioElement(audioUrl, 'apnapan');
-        } else {
-          speakViaBrowser(speechTextToSpeak, 'apnapan');
-        }
-      };
-      greeting.onerror = () => {
-        if (greetingAudioRef.current !== greeting) return;
-        greetingAudioRef.current = null;
-        if (audioUrl) void startAudioElement(audioUrl);
-        else speakViaBrowser(speechTextToSpeak, 'device');
-      };
-      await greeting.play();
+      await new Promise<void>((resolve, reject) => {
+        greeting.onended = () => {
+          if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
+          resolve();
+        };
+        greeting.onerror = () => {
+          if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
+          resolve();
+        };
+        greeting.play().catch(err => {
+          if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
+          reject(err);
+        });
+      });
       return true;
     } catch {
       greetingAudioRef.current = null;
       return false;
     }
+  }
+
+  async function playStandardFallback(fallbackNotice = false): Promise<boolean> {
+    if (audioUrl) {
+      let nextUrl: string | null = audioUrl;
+      if (isAudioUrlExpired(voice)) {
+        setRefreshingExpiredAudio(true);
+        const refreshed = await onRefreshVoice();
+        setRefreshingExpiredAudio(false);
+        nextUrl = refreshed?.status === 'available' ? refreshed.audioUrl : null;
+      }
+      if (nextUrl) {
+        if (audioRef.current) audioRef.current.currentTime = 0;
+        await startAudioElement(nextUrl, fallbackNotice ? 'fallback' : null);
+        return true;
+      }
+    }
+    if (hasBrowserSpeech && speechTextToSpeak) {
+      speakViaBrowser(speechTextToSpeak, fallbackNotice ? 'fallback' : apnapan?.speakerName ? 'apnapan' : 'device');
+      return true;
+    }
+    return false;
   }
 
   async function handlePlayToggle() {
@@ -312,7 +335,7 @@ export function AdvisoryCard({
       }
     }
 
-    // Priority 1: Server-side ElevenLabs voice (cloned or Free-tier narrator + personal recorded intro)
+    // Priority 1: Server-side cloned / narrator voice with clean fallback if custom GPU is offline
     if (hasElevenLabs && apnapan?.elevenLabsVoiceId && client && speechTextToSpeak) {
       const sessionId = ++playbackSessionRef.current;
       setSynthesizingAi(true);
@@ -324,75 +347,40 @@ export function AdvisoryCard({
           language,
         );
         if (apnapan.voiceKind === 'narrator' && apnapan.greetingDataUrl) {
-          try {
-            const greeting = new Audio(apnapan.greetingDataUrl);
-            greetingAudioRef.current = greeting;
-            setSpeechNotice('apnapan');
-            setPlaybackState('playing');
-            const greetingDone = new Promise<void>(resolve => {
-              greeting.onended = () => {
-                if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
-                resolve();
-              };
-              greeting.onerror = () => {
-                if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
-                resolve();
-              };
-            });
-            await greeting.play();
-            if (playbackSessionRef.current !== sessionId) return;
-            setSynthesizingAi(false);
-            await greetingDone;
-          } catch {
-            greetingAudioRef.current = null;
-          }
-          if (playbackSessionRef.current !== sessionId) return;
-          const result = await ttsPromise;
-          if (playbackSessionRef.current !== sessionId) return;
           setSynthesizingAi(false);
-          const objectUrl = base64AudioToObjectUrl(result.audioBase64, result.contentType);
-          clonedUrlRef.current = objectUrl;
-          await startAudioElement(objectUrl, 'apnapan');
-          return;
+          await playGreetingClip();
+          if (playbackSessionRef.current !== sessionId) return;
         }
         const result = await ttsPromise;
         if (playbackSessionRef.current !== sessionId) return;
-        const objectUrl = base64AudioToObjectUrl(result.audioBase64, result.contentType);
-        clonedUrlRef.current = objectUrl;
         setSynthesizingAi(false);
-        await startAudioElement(objectUrl, 'apnapan');
+        const targetUrl =
+          result.audioUrl ?? base64AudioToObjectUrl(result.audioBase64 ?? '', result.contentType);
+        clonedUrlRef.current = targetUrl;
+        await startAudioElement(targetUrl, 'apnapan');
         return;
       } catch (err) {
         if (playbackSessionRef.current !== sessionId) return;
         setSynthesizingAi(false);
+        if (await playStandardFallback(true)) return;
         setPlaybackError(err instanceof Error ? err.message : t.voicePlaybackFailed);
         return;
       }
     }
 
-    // Priority 2: Recorded loved-one voice intro + guidance
-    if (hasGreetingAudio && (await playGreetingThenGuidance())) {
-      return;
-    }
-
-    // Priority 3: Backend Polly audioUrl or browser speech synthesis
-    if (audioUrl) {
-      let nextUrl: string | null = audioUrl;
-      if (isAudioUrlExpired(voice)) {
-        setRefreshingExpiredAudio(true);
-        const refreshed = await onRefreshVoice();
-        setRefreshingExpiredAudio(false);
-        nextUrl = refreshed?.status === 'available' ? refreshed.audioUrl : null;
-      }
-      if (nextUrl) {
-        if (audio) audio.currentTime = 0;
-        await startAudioElement(nextUrl);
+    // Priority 2: Recorded loved-one voice intro + Polly or device voice guidance
+    if (hasGreetingAudio) {
+      const sessionId = playbackSessionRef.current;
+      const played = await playGreetingClip();
+      if (playbackSessionRef.current !== sessionId) return;
+      if (played) {
+        await playStandardFallback(false);
         return;
       }
     }
 
-    if (hasBrowserSpeech && speechTextToSpeak) {
-      speakViaBrowser(speechTextToSpeak, apnapan?.speakerName ? 'apnapan' : 'device');
+    // Priority 3: Backend Polly audioUrl or browser speech synthesis
+    if (await playStandardFallback(false)) {
       return;
     }
 
@@ -574,14 +562,20 @@ export function AdvisoryCard({
                   {hasElevenLabs
                     ? apnapan?.voiceKind === 'narrator'
                       ? hi
-                        ? 'आपकी आवाज़ में अभिवादन और ElevenLabs AI आवाज़ में पूरा मौसम सुनाया जा रहा है।'
-                        : 'Playing your personal greeting followed by ElevenLabs AI speech.'
+                        ? 'आपकी आवाज़ में अभिवादन और AI आवाज़ में पूरा मौसम सुनाया जा रहा है।'
+                        : 'Playing your personal greeting followed by AI speech.'
                       : hi
                         ? 'अपनापन कस्टम क्लोन आवाज़ में पूरा मौसम सुनाया जा रहा है।'
                         : 'Speaking full forecast in your cloned Apnapan voice.'
                     : hi
                       ? 'पहले आपकी रिकॉर्डिंग चली, फिर फ़ोन की आवाज़। पूरे मौसम को अपनी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में अपनी आवाज़ जोड़ें।'
                       : 'Playing your recorded clip followed by device voice. Clone your voice in Settings → Apnapan to hear the full forecast in your voice.'}
+                </p>
+              ) : speechNotice === 'fallback' && playbackState === 'playing' ? (
+                <p className="text-sm font-medium text-ink-muted">
+                  {hi
+                    ? 'कस्टम वॉइस सर्वर अभी उपलब्ध नहीं है — सामान्य आवाज़ में सुनाया जा रहा है।'
+                    : 'Custom voice server is unavailable right now — playing standard voice.'}
                 </p>
               ) : speechNotice === 'device' && playbackState === 'playing' ? (
                 <p className="text-sm font-medium text-ink-muted">

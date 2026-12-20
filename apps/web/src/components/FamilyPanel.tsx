@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SahaaraApiClient } from '../api/client';
+import { ApiClientError, type SahaaraApiClient } from '../api/client';
 import type { Language } from '../api/types';
 import { walkCopy } from './walkCopy';
 import type { WalkStatus } from '../../../../packages/core/src/geofence';
@@ -48,6 +48,8 @@ const copy = {
     linked: 'Telegram is linked.',
     failure:
       'Unable to complete this action. Check the server connection, code, or permissions and try again.',
+    backendUnavailable:
+      'Live walk pairing requires a pairing-enabled backend (use local `dev:api`, or share your voice via Apnapan above).',
     contact: 'Open Telegram and tap Start, then refresh.',
     active: 'Active',
     paused: 'Paused',
@@ -89,6 +91,8 @@ const copy = {
     unavailable: 'इस सर्वर पर Telegram उपलब्ध नहीं है।',
     linked: 'Telegram जुड़ा है।',
     failure: 'कार्रवाई पूरी नहीं हुई। कनेक्शन, कोड या अनुमति जाँचकर दोबारा कोशिश करें।',
+    backendUnavailable:
+      'इस सर्वर पर लाइव सैर पेयरिंग चालू नहीं है। दूर से आवाज़ साझा करने के लिए ऊपर अपनापन कोड इस्तेमाल करें।',
     contact: 'Telegram खोलकर Start दबाएँ, फिर स्क्रीन ताज़ा करें।',
     active: 'चालू',
     paused: 'रुकी हुई',
@@ -125,7 +129,7 @@ export function FamilyPanel({
   const [pair, setPair] = useState<{ code: string; expiresAt: number } | null>(null);
   const [entered, setEntered] = useState('');
   const [consent, setConsent] = useState<Record<string, { status: boolean; alerts: boolean }>>({});
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'generic' | 'unsupported' | null>(null);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [telegram, setTelegram] = useState({ configured: false, linked: false });
@@ -159,11 +163,13 @@ export function FamilyPanel({
           setSessions(walks);
           setTelegram(telegramStatus);
         }
-      } catch {
+      } catch (err) {
         if (!canceled) {
           setLinks([]);
           setSessions([]);
-          setError(true);
+          const unsupported =
+            err instanceof ApiClientError && (err.status === 400 || err.status === 404);
+          setError(unsupported ? 'unsupported' : 'generic');
           if (view === 'adult') onAdultLinks([]);
         }
       } finally {
@@ -181,12 +187,14 @@ export function FamilyPanel({
 
   async function act(operation: () => Promise<unknown>) {
     setBusy(true);
-    setError(false);
+    setError(null);
     try {
       await operation();
       setRefresh(value => value + 1);
-    } catch {
-      setError(true);
+    } catch (err) {
+      const unsupported =
+        err instanceof ApiClientError && (err.status === 400 || err.status === 404);
+      setError(unsupported ? 'unsupported' : 'generic');
     } finally {
       setBusy(false);
     }
@@ -197,7 +205,7 @@ export function FamilyPanel({
     setSessions([]);
     setPair(null);
     setLinkUrl('');
-    setError(false);
+    setError(null);
     setView(next);
   }
 
@@ -262,7 +270,7 @@ export function FamilyPanel({
           role="alert"
           className="rounded-xl border border-consider-border bg-consider-bg px-3.5 py-2.5 text-base font-medium text-consider-ink"
         >
-          {t.failure}
+          {error === 'unsupported' ? t.backendUnavailable : t.failure}
         </p>
       ) : null}
 
@@ -273,7 +281,7 @@ export function FamilyPanel({
               type="button"
               className={button}
               onClick={() => {
-                setError(false);
+                setError(null);
                 setRefresh(value => value + 1);
               }}
             >

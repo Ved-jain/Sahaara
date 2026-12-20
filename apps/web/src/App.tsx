@@ -157,6 +157,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
   const envSeqRef = useRef(0);
   const voiceSeqRef = useRef(0);
   const baselineSeqRef = useRef(0);
+  const scrollToPrefsRef = useRef(false);
   const prefsRef = useRef(preferences);
   prefsRef.current = preferences;
   const languageRef = useRef(language);
@@ -399,12 +400,17 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
     void loadEnvironment();
   }
 
+  useEffect(() => {
+    if (activeTab === 'settings' && prefsOpen && scrollToPrefsRef.current) {
+      scrollToPrefsRef.current = false;
+      document.getElementById('walk-preferences-section')?.scrollIntoView?.({ behavior: 'smooth' });
+    }
+  }, [activeTab, prefsOpen]);
+
   function handleOpenPreferencesFromWindow() {
+    scrollToPrefsRef.current = true;
     setActiveTab('settings');
     setPrefsOpen(true);
-    window.setTimeout(() => {
-      document.getElementById('walk-preferences-section')?.scrollIntoView?.({ behavior: 'smooth' });
-    }, 50);
   }
 
   function handleSelectColony(coords: Coordinates, labelEn: string, labelHi: string) {
@@ -590,6 +596,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                   advisoryStatus={displayedEnv.advisory.status}
                   comparison={comparison}
                   colonies={colonySuggestions}
+                  selectedCoords={selectedLocation}
                   visibilityM={displayedEnv.current?.visibilityM}
                   weatherFresh={weatherFresh}
                   timeZone={preferences.timeZone}
