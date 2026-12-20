@@ -5,6 +5,7 @@ import { HttpError } from './http-error.js';
 export interface AudioBlobStore {
   get(key: string): Promise<Uint8Array | null>;
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  getSignedUrl?(key: string): Promise<string | null>;
 }
 
 /** Simple bounded in-memory audio store for local `dev:api` usage and unit tests. */
@@ -118,6 +119,7 @@ export function concatWavBuffers(buffers: Uint8Array[]): Buffer {
 
 const DEFAULT_CHATTERBOX_URL = 'https://resembleai-chatterbox-multilingual-tts.hf.space';
 const REFERENCE_PREFIX = 'voice/apnapan/ref/';
+const PACK_PREFIX = 'packs/apnapan/';
 const TTS_CACHE_PREFIX = 'voice/apnapan/tts/';
 
 interface StoredVoiceMeta {
@@ -144,7 +146,16 @@ export function apnapanVoiceService(options: {
   } = options;
   const hfToken = process.env.HF_TOKEN?.trim();
   const refCache = new Map<string, StoredVoiceMeta>();
-  const synthPending = new Map<string, Promise<{ audioBase64: string; contentType: string }>>();
+  const synthPending = new Map<string, Promise<{ audioBase64?: string; audioUrl?: string; contentType: string }>>();
+
+  async function toPlaybackResult(
+    key: string,
+    wavBytes: Uint8Array,
+  ): Promise<{ audioBase64?: string; audioUrl?: string; contentType: string }> {
+    const signedUrl = await blobStore.getSignedUrl?.(key).catch(() => null);
+    if (signedUrl) return { audioUrl: signedUrl, contentType: 'audio/wav' };
+    return { audioBase64: Buffer.from(wavBytes).toString('base64'), contentType: 'audio/wav' };
+  }
 
   function hfHeaders(extra: Record<string, string> = {}): Record<string, string> {
     return hfToken ? { Authorization: `Bearer ${hfToken}`, ...extra } : extra;
@@ -276,7 +287,7 @@ export function apnapanVoiceService(options: {
       } else {
         hfPath = await uploadReferenceToSpace(input.audioBytes, input.contentType, input.filename);
       }
-      await blobStore.put(`${REFERENCE_PREFIX}${voiceId}.audio`, input.audioBytes, input.contentType || 'audio/wav');
+      await blobStore.put(`${PACK_PREFIX}${voiceId}/ref.audio`, input.audioBytes, input.contentType || 'audio/wav');
       refCache.set(voiceId, {
         bytes: input.audioBytes,
         contentType: input.contentType || 'audio/wav',
@@ -290,10 +301,15 @@ export function apnapanVoiceService(options: {
         return elevenLabs.synthesizeSpeech(input);
       }
 
-      const ttsCacheKey = `${TTS_CACHE_PREFIX}${createHash('sha256').update(JSON.stringify(['cb-v1', input.voiceId, input.language, input.text])).digest('hex')}.wav`;
+      const safePackKey = input.packClipKey && /^[a-z0-9_]{2,40}$/.test(input.packClipKey)
+        ? input.packClipKey
+        : null;
+      const ttsCacheKey = safePackKey
+        ? `${PACK_PREFIX}${input.voiceId}/${input.language}/${safePackKey}.wav`
+        : `${TTS_CACHE_PREFIX}${createHash('sha256').update(JSON.stringify(['cb-v1', input.voiceId, input.language, input.text])).digest('hex')}.wav`;
       const cached = await blobStore.get(ttsCacheKey);
       if (cached && cached.byteLength > 0) {
-        return { audioBase64: Buffer.from(cached).toString('base64'), contentType: 'audio/wav' };
+        return toPlaybackResult(ttsCacheKey, cached);
       }
 
       let pending = synthPending.get(ttsCacheKey);
@@ -301,7 +317,9 @@ export function apnapanVoiceService(options: {
         pending = (async () => {
           let meta = refCache.get(input.voiceId);
           if (!meta) {
-            const storedBytes = await blobStore.get(`${REFERENCE_PREFIX}${input.voiceId}.audio`);
+            const storedBytes =
+              (await blobStore.get(`${PACK_PREFIX}${input.voiceId}/ref.audio`)) ??
+              (await blobStore.get(`${REFERENCE_PREFIX}${input.voiceId}.audio`));
             if (!storedBytes?.byteLength) {
               throw new HttpError(404, 'VOICE_NOT_FOUND', 'Custom voice sample expired or not found. Re-record your voice in Family or Settings.');
             }
@@ -326,7 +344,7 @@ export function apnapanVoiceService(options: {
             }
             const merged = concatWavBuffers(wavParts);
             await blobStore.put(ttsCacheKey, merged, 'audio/wav');
-            return { audioBase64: merged.toString('base64'), contentType: 'audio/wav' };
+            return toPlaybackResult(ttsCacheKey, merged);
           }
 
           if (!meta.hfPath) {
@@ -350,7 +368,7 @@ export function apnapanVoiceService(options: {
 
           const merged = concatWavBuffers(wavParts);
           await blobStore.put(ttsCacheKey, merged, 'audio/wav');
-          return { audioBase64: merged.toString('base64'), contentType: 'audio/wav' };
+          return toPlaybackResult(ttsCacheKey, merged);
         })().finally(() => {
           synthPending.delete(ttsCacheKey);
         });

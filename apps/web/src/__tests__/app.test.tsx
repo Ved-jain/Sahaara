@@ -13,6 +13,7 @@ import type {
   VoiceTemplateId,
 } from '../api/types';
 import { App } from '../App';
+import { clearVoicePackCache } from '../utils/voicePackStore';
 
 function makePreferences(overrides: Partial<Preferences> = {}): Preferences {
   return {
@@ -128,9 +129,17 @@ function createMockClient(config: {
       tier: 'starter',
       voices: [{ voiceId: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah', category: 'premade' }],
     })),
+    claimApnapanShareCode: vi.fn(async () => ({
+      configured: true,
+      canClone: true,
+      tier: 'custom',
+      voices: [],
+      sharedVoice: { voiceId: 'cb_shared_1', speakerName: 'Ved' },
+    })),
     cloneApnapanVoice: vi.fn(async (_sample: Blob, speakerName: string) => ({
       voiceId: 'voice_clone_mock_1',
       speakerName,
+      shareCode: 'A1B2C3',
     })),
     speakApnapan: vi.fn(async () => ({
       audioBase64: btoa('ID3-mock-audio'),
@@ -142,7 +151,8 @@ function createMockClient(config: {
 }
 
 describe('Sahaara App', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await clearVoicePackCache();
     Object.defineProperty(HTMLMediaElement.prototype, 'play', {
       configurable: true,
       value: vi.fn().mockResolvedValue(undefined),
@@ -855,6 +865,11 @@ describe('Sahaara App', () => {
       expect(client.cloneApnapanVoice).not.toHaveBeenCalled();
 
       await user.click(screen.getByRole('button', { name: 'Today' }));
+      expect(screen.getByText('US AQI 42')).toBeInTheDocument();
+      expect(screen.getByText('View 2.5 km')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(client.getEnvironment).toHaveBeenLastCalledWith(undefined, { refresh: true });
+
       await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
 
       await waitFor(() => {
@@ -864,6 +879,171 @@ describe('Sahaara App', () => {
           'en',
         );
       });
+    } finally {
+      if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
+      else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
+      if (origRevokeObjectUrl) Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectUrl);
+      else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
+      localStorage.clear();
+    }
+  });
+
+  it('claims a remote family voice share code, falls back gracefully when custom TTS fails, and resets stale audio on location changes', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-shared-audio'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    try {
+      let currentEnv = makeEnvironment({
+        current: {
+          validAt: new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString(),
+          temperatureC: 8,
+          humidityPct: 80,
+          dewPointC: 6,
+          windKmh: 3,
+          visibilityM: 350,
+          weatherCode: 45,
+          usAqi: 165,
+          pm25UgM3: 55,
+          pm10UgM3: 80,
+          daylight: true,
+        },
+        advisory: {
+          status: 'consider_later',
+          reasons: [{ code: 'LOW_VISIBILITY', severity: 'adverse', value: 350, unit: 'm' }],
+          validAt: new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString(),
+          mode: 'live',
+          ruleVersion: 'v1',
+        },
+        voiceTemplateId: 'consider_later',
+      });
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+        environment: async () => currentEnv,
+      });
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      expect(await screen.findByText('Wait for later')).toBeInTheDocument();
+      expect(screen.getAllByText('Same weather area').length).toBeGreaterThan(0);
+
+      await user.click(screen.getByRole('button', { name: 'Family' }));
+      await user.type(screen.getByLabelText(/Have a voice share code/i), 'A1B2C3');
+      await user.click(screen.getByRole('button', { name: 'Connect family voice' }));
+      expect(await screen.findByText('Apnapan voice is ready')).toBeInTheDocument();
+      expect(client.claimApnapanShareCode).toHaveBeenCalledWith('A1B2C3');
+
+      // Editing display details in Settings preserves shareCode.
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      expect(await screen.findByText('A1B2C3')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save & finish setup' }));
+      expect(await screen.findByText('A1B2C3')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Today' }));
+      const listenBtn = await screen.findByRole('button', { name: /Listen in Ved’s voice/i });
+      await user.click(listenBtn);
+      await waitFor(() => {
+        expect(client.speakApnapan).toHaveBeenCalledTimes(1);
+      });
+
+      // Switch to Settings -> clear sun demo (changes spokenCommandText); verify cached audio resets cleanly.
+      currentEnv = makeEnvironment({
+        current: {
+          validAt: new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString(),
+          temperatureC: 22,
+          humidityPct: 45,
+          dewPointC: 8,
+          windKmh: 5,
+          visibilityM: 350,
+          weatherCode: 45,
+          usAqi: 165,
+          pm25UgM3: 55,
+          pm10UgM3: 80,
+          daylight: true,
+        },
+        advisory: {
+          status: 'consider_later',
+          reasons: [{ code: 'LOW_VISIBILITY', severity: 'adverse', value: 350, unit: 'm' }],
+          validAt: new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString(),
+          mode: 'live',
+          ruleVersion: 'v1',
+        },
+        voiceTemplateId: 'consider_later',
+      });
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => {
+        expect(screen.queryByText(/wear a warm jacket/i)).not.toBeInTheDocument();
+      });
+
+      // Simulate GPU server offline -> Listen gracefully falls back to standard audioUrl instead of breaking.
+      client.speakApnapan = vi.fn(async () => {
+        throw new ApiClientError(502, 'APNAPAN_UPSTREAM_ERROR', 'GPU server offline');
+      });
+      await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
+      expect(await screen.findByText(/Custom voice server is unavailable right now/i)).toBeInTheDocument();
+    } finally {
+      if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
+      else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
+      if (origRevokeObjectUrl) Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectUrl);
+      else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
+      localStorage.clear();
+    }
+  });
+
+  it('builds a permanent 9-clip Voice Pack and replays cloned Voice Pack offline when server is unavailable', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-pack-clip'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    try {
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+      });
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Family' }));
+      await user.type(screen.getByLabelText(/Have a voice share code/i), 'A1B2C3');
+      await user.click(screen.getByRole('button', { name: 'Connect family voice' }));
+      expect(await screen.findByText('0 / 9 alert & weather clips stored permanently — plays in this voice everywhere.')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Save full 9-clip permanent voice pack' }));
+      await waitFor(() => {
+        expect(screen.getByText('9 / 9 alert & weather clips stored permanently — plays in this voice everywhere.')).toBeInTheDocument();
+      });
+
+      // Even if live GPU/API goes offline later, Today plays the saved cloned Voice Pack seamlessly.
+      client.speakApnapan = vi.fn(async () => {
+        throw new ApiClientError(502, 'APNAPAN_UPSTREAM_ERROR', 'GPU server offline');
+      });
+      await user.click(screen.getByRole('button', { name: 'Today' }));
+      expect(screen.getByText('US AQI 42')).toBeInTheDocument();
+      expect(screen.getByText('View 2.5 km')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(client.getEnvironment).toHaveBeenLastCalledWith(undefined, { refresh: true });
+
+      await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/Speaking full forecast in your cloned Apnapan voice/i)).toBeInTheDocument();
+      });
+      expect(screen.queryByText(/Custom voice server is unavailable right now/i)).not.toBeInTheDocument();
     } finally {
       if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
       else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;

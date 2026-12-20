@@ -121,6 +121,9 @@ const s3AudioStore: AudioBlobStore = bucket
       async put(key, bytes, contentType) {
         await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: contentType }));
       },
+      async getSignedUrl(key) {
+        return getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 300 });
+      },
     }
   : memoryAudioBlobStore();
 

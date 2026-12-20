@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { LocateFixed, MapPin, RefreshCw, X } from 'lucide-react';
 import type { Coordinates, Language, SavedLocationDisplay } from '../api/types';
 import { DELHI_COLONY_SPOTS } from '../data/delhiColonies';
@@ -39,6 +39,11 @@ export function LocationPanel({
     selectedLocation ? String(selectedLocation.lon) : '',
   );
   const [customError, setCustomError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLatInput(selectedLocation ? String(selectedLocation.lat) : '');
+    setLonInput(selectedLocation ? String(selectedLocation.lon) : '');
+  }, [selectedLocation?.lat, selectedLocation?.lon]);
 
   const displayName = selectedLocation
     ? language === 'hi'
@@ -138,7 +143,7 @@ export function LocationPanel({
               type="button"
               aria-expanded={pickerOpen}
               onClick={onTogglePicker}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#CFE6DD]"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand transition-colors hover:bg-[#E5E5E5]"
             >
               {pickerOpen ? (
                 <>

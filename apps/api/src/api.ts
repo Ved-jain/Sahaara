@@ -71,9 +71,14 @@ const bodyLimit = 4096;
 const audioUploadLimit = 5 * 1024 * 1024;
 const apnapanSpeakInput = z.strictObject({
   voiceId: z.string().trim().min(1).max(128),
-  text: z.string().trim().min(1).max(800),
+  text: z.string().trim().min(1).max(480),
   language: language.optional().default('hi'),
+  packClipKey: z.string().regex(/^[a-z0-9_]{2,40}$/).optional(),
 });
+const shareCodeTtlMs = 30 * 86_400_000;
+type VoiceOwnership = { ownerId: string; speakerName: string; packClips?: string[] };
+type VoiceGrant = { grantedAt: number };
+type VoiceShare = { voiceId: string; speakerName: string };
 
 async function readMultipartAudio(request: Request) {
   const contentType = request.headers.get('content-type') ?? '';
@@ -136,6 +141,22 @@ async function jsonBody(request: Request) {
 
 export function createApi(options: { store: Store; environment: ReturnType<typeof environmentService>; voice: Voice; family?: ReturnType<typeof familyService>; apnapan?: ApnapanVoiceService }) {
   const { store, environment, voice, family, apnapan } = options;
+  const rateLimits = new Map<string, { count: number; resetAt: number }>();
+
+  function enforceRateLimit(key: string, max: number, windowMs: number) {
+    const now = Date.now();
+    if (rateLimits.size > 1024) {
+      for (const [k, v] of rateLimits) if (v.resetAt <= now) rateLimits.delete(k);
+    }
+    const cur = rateLimits.get(key);
+    if (cur && cur.resetAt > now) {
+      if (cur.count >= max) throw new HttpError(429, 'RATE_LIMIT', 'Wait before trying again.');
+      cur.count++;
+    } else {
+      rateLimits.set(key, { count: 1, resetAt: now + windowMs });
+    }
+  }
+
   async function authenticate(request: Request) {
     const token = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
     const principal = token && await store.get<Principal>(`TOKEN#${digest(token)}`);
@@ -149,7 +170,8 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
     const { pathname: path, searchParams: query } = new URL(request.url);
     const { method } = request;
     if (method === 'POST' && path === '/v1/devices') {
-      family?.onboarding(ip);
+      if (family) family.onboarding(ip);
+      else enforceRateLimit(`onboard:${ip}`, 30, 60_000);
       const { role } = z.strictObject({ role: family ? z.enum(['adult', 'family']) : z.literal('adult') }).parse(await jsonBody(request));
       const token = randomBytes(32).toString('hex');
       const expiry = Date.now() + 86_400_000;
@@ -162,32 +184,102 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
       return { data: { principalId: principal.principalId, role: principal.role, scopes: principal.role === 'adult' ? scopes : ['family:read'] } };
     }
     if (method === 'GET' && path === '/v1/apnapan/status') {
+      const baseStatus = apnapan
+        ? await apnapan.getStatus()
+        : { configured: false, canClone: false, tier: null, voices: [] };
+      const rawCode = query.get('shareCode')?.trim().toUpperCase();
+      if (!rawCode) {
+        return { data: baseStatus };
+      }
+      enforceRateLimit(`share-claim:${ip}:${principal.principalId}`, 10, 600_000);
+      if (!/^[0-9A-F]{6}$/.test(rawCode)) {
+        throw new HttpError(400, 'INVALID_INPUT', 'Voice share code must be 6 letters/digits.');
+      }
+      const share = await store.get<VoiceShare>(`VOICE_SHARE#${rawCode}`);
+      if (!share) {
+        throw new HttpError(404, 'SHARE_CODE_NOT_FOUND', 'Voice share code not found or expired.');
+      }
+      const now = Date.now();
+      const [ownership] = await Promise.all([
+        store.get<VoiceOwnership>(`VOICE#${share.voiceId}`),
+        store.put(
+          `VOICE_GRANT#${share.voiceId}#${principal.principalId}`,
+          { grantedAt: now } satisfies VoiceGrant,
+        ),
+      ]);
       return {
-        data: apnapan
-          ? await apnapan.getStatus()
-          : { configured: false, canClone: false, tier: null, voices: [] },
+        data: {
+          ...baseStatus,
+          sharedVoice: {
+            voiceId: share.voiceId,
+            speakerName: share.speakerName,
+            packClips: ownership?.packClips ?? [],
+          },
+        },
       };
     }
     if (method === 'POST' && path === '/v1/apnapan/clone') {
       if (!apnapan?.isConfigured()) {
-        throw new HttpError(503, 'APNAPAN_NOT_CONFIGURED', 'Server ElevenLabs API key is not configured.');
+        throw new HttpError(503, 'APNAPAN_NOT_CONFIGURED', 'Custom voice service is not configured.');
       }
+      enforceRateLimit(`clone:${ip}:${principal.principalId}`, 10, 600_000);
       const upload = await readMultipartAudio(request);
       const { voiceId } = await apnapan.cloneVoice(upload);
-      return { status: 201, data: { voiceId, speakerName: upload.speakerName } };
+      const shareCode = randomBytes(3).toString('hex').toUpperCase();
+      const now = Date.now();
+      await Promise.all([
+        store.put(
+          `VOICE#${voiceId}`,
+          { ownerId: principal.principalId, speakerName: upload.speakerName, packClips: [] } satisfies VoiceOwnership,
+        ),
+        store.put(
+          `VOICE_GRANT#${voiceId}#${principal.principalId}`,
+          { grantedAt: now } satisfies VoiceGrant,
+        ),
+        store.put(
+          `VOICE_SHARE#${shareCode}`,
+          { voiceId, speakerName: upload.speakerName } satisfies VoiceShare,
+          now + shareCodeTtlMs,
+        ),
+      ]);
+      return { status: 201, data: { voiceId, speakerName: upload.speakerName, shareCode } };
     }
     if (method === 'POST' && path === '/v1/apnapan/speak') {
       if (!apnapan?.isConfigured()) {
-        throw new HttpError(503, 'APNAPAN_NOT_CONFIGURED', 'Server ElevenLabs API key is not configured.');
+        throw new HttpError(503, 'APNAPAN_NOT_CONFIGURED', 'Custom voice service is not configured.');
       }
+      enforceRateLimit(`speak:${principal.principalId}`, 30, 60_000);
       const payload = apnapanSpeakInput.parse(await jsonBody(request));
-      const { audioBase64, contentType } = await apnapan.synthesizeSpeech(payload);
-      return { data: { audioBase64, contentType } };
+      const [ownership, grant] = await Promise.all([
+        store.get<VoiceOwnership>(`VOICE#${payload.voiceId}`),
+        store.get<VoiceGrant>(`VOICE_GRANT#${payload.voiceId}#${principal.principalId}`),
+      ]);
+      const authorized = Boolean(grant || ownership?.ownerId === principal.principalId);
+      if (payload.voiceId.startsWith('cb_')) {
+        if (!authorized) {
+          throw new HttpError(403, 'FORBIDDEN', 'This custom voice is not shared with this device.');
+        }
+      } else if (ownership && !authorized) {
+        throw new HttpError(403, 'FORBIDDEN', 'This custom voice is not shared with this device.');
+      }
+      const speech = await apnapan.synthesizeSpeech(payload);
+      if (payload.packClipKey && ownership) {
+        const tag = `${payload.language}:${payload.packClipKey}`;
+        const existingClips = ownership.packClips ?? [];
+        if (!existingClips.includes(tag)) {
+          await store.put(`VOICE#${payload.voiceId}`, { ...ownership, packClips: [...existingClips, tag] });
+        }
+      }
+      return {
+        data: speech.audioUrl
+          ? { audioUrl: speech.audioUrl, contentType: speech.contentType }
+          : { audioBase64: speech.audioBase64, contentType: speech.contentType },
+      };
     }
     const shared = await family?.route(path, method, principal, () => jsonBody(request), ip);
     if (shared !== undefined) return { data: shared };
     if (principal.role !== 'adult') throw new HttpError(403, 'FORBIDDEN', 'This action requires an adult device.');
-    if (family && path === '/v1/replay/2025-12-24' && method === 'GET') return { data: historicalReplay };
+    if (path === '/v1/replay/2025-12-24' && method === 'GET') return { data: historicalReplay };
     const key = `USER#${principal.principalId}`;
     if (path === '/v1/preferences' || (method === 'GET' && path === '/v1/environment')) {
       const prefs = await store.get<Preferences>(key) ?? defaults;
@@ -212,10 +304,11 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
           location = { lat: lat.parse(Number(latitude)), lon: lon.parse(Number(longitude)) };
         }
         if (!location) throw new HttpError(400, 'LOCATION_REQUIRED', 'Choose a forecast location.');
-        const snapshot = await environment(location.lat, location.lon);
+        const forceRefresh = query.get('refresh') === '1';
+        const snapshot = await environment(location.lat, location.lon, forceRefresh ? { force: true } : undefined);
         const now = Date.now();
         const validAt = new Date(Math.floor(now / 3_600_000) * 3_600_000).toISOString();
-        const current = snapshot.hours.find(hour => hour.validAt === validAt) ?? null;
+        const current = snapshot.currentReading ?? snapshot.hours.find(hour => hour.validAt === validAt) ?? null;
         const advisory = assess(snapshot, current, now, prefs.comfort);
         const window = findWindow(snapshot, now, prefs);
         const relativeForecast = window.status === 'NO_FAVOURABLE_WINDOW'

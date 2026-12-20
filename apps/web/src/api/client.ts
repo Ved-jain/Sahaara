@@ -315,14 +315,29 @@ export function createApiClient(options: ApiClientOptions = {}) {
       }
     },
 
-    async getEnvironment(coords?: Coordinates | null, signal?: AbortSignal): Promise<EnvironmentResponse> {
-      const search = coords
-        ? `?${new URLSearchParams({ lat: String(coords.lat), lon: String(coords.lon) })}`
-        : '';
+    async getEnvironment(
+      coords?: Coordinates | null,
+      signalOrOpts?: AbortSignal | { refresh?: boolean; signal?: AbortSignal },
+    ): Promise<EnvironmentResponse> {
+      const opts =
+        signalOrOpts && 'aborted' in signalOrOpts
+          ? { signal: signalOrOpts }
+          : (signalOrOpts ?? {});
+      const params = new URLSearchParams();
+      if (coords) {
+        params.set('lat', String(coords.lat));
+        params.set('lon', String(coords.lon));
+      }
+      if (opts.refresh) {
+        params.set('refresh', '1');
+      }
+      const search = params.size > 0 ? `?${params}` : '';
       const path = `/environment${search}`;
-      return coalesceGet(`GET:${path}`, () =>
-        authorizedRequest<EnvironmentResponse>(path, { method: 'GET' }),
-      signal);
+      return coalesceGet(
+        opts.refresh ? `GET:${path}:${Date.now()}` : `GET:${path}`,
+        () => authorizedRequest<EnvironmentResponse>(path, { method: 'GET' }),
+        opts.signal,
+      );
     },
 
     async getVoice(
@@ -341,6 +356,18 @@ export function createApiClient(options: ApiClientOptions = {}) {
       return coalesceGet('GET:/apnapan/status', () =>
         authorizedRequest<ApnapanStatusResponse>('/apnapan/status', { method: 'GET' }),
       signal);
+    },
+
+    async claimApnapanShareCode(
+      shareCode: string,
+      signal?: AbortSignal,
+    ): Promise<ApnapanStatusResponse> {
+      const query = new URLSearchParams({ shareCode: shareCode.trim().toUpperCase() });
+      return authorizedRequest<ApnapanStatusResponse>(
+        `/apnapan/status?${query}`,
+        { method: 'GET' },
+        signal,
+      );
     },
 
     async cloneApnapanVoice(
@@ -369,15 +396,22 @@ export function createApiClient(options: ApiClientOptions = {}) {
       voiceId: string,
       text: string,
       language: Language,
-      signal?: AbortSignal,
+      signalOrOptions?: AbortSignal | { packClipKey?: string; signal?: AbortSignal },
     ): Promise<ApnapanSpeakResponse> {
+      const opts =
+        signalOrOptions && 'aborted' in signalOrOptions
+          ? { signal: signalOrOptions }
+          : (signalOrOptions ?? {});
+      const body = opts.packClipKey
+        ? { voiceId, text, language, packClipKey: opts.packClipKey }
+        : { voiceId, text, language };
       return authorizedRequest<ApnapanSpeakResponse>(
         '/apnapan/speak',
         {
           method: 'POST',
-          body: JSON.stringify({ voiceId, text, language }),
+          body: JSON.stringify(body),
         },
-        signal,
+        opts.signal,
       );
     },
   };

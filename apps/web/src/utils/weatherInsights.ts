@@ -1,8 +1,6 @@
 import type { HourlyReading } from '../api/types';
 import { hasNumericValue } from './format';
 
-export type ClothingCue = 'cap_scarf' | 'sweater' | 'comfortable' | 'hydrate' | 'mask';
-
 export interface DewPointFogRisk {
   likely: boolean;
   spreadC: number;
@@ -34,23 +32,6 @@ export function assessDewPointFogRisk(current: HourlyReading | null): DewPointFo
     likely: spreadC >= -0.5 && spreadC <= 2.5 && calmWind && humid,
     spreadC,
   };
-}
-
-/**
- * Selects practical clothing and breathing cues derived directly from temperature and fresh AQI.
- */
-export function deriveClothingCues(current: HourlyReading | null, airFresh: boolean): ClothingCue[] {
-  const cues: ClothingCue[] = [];
-  if (hasNumericValue(current?.temperatureC)) {
-    if (current.temperatureC < 10) cues.push('cap_scarf');
-    else if (current.temperatureC < 18) cues.push('sweater');
-    else if (current.temperatureC <= 26) cues.push('comfortable');
-    else cues.push('hydrate');
-  }
-  if (airFresh && hasNumericValue(current?.usAqi) && current.usAqi > 100) {
-    cues.push('mask');
-  }
-  return cues;
 }
 
 function getLocalDayKey(ms = Date.now()): string {

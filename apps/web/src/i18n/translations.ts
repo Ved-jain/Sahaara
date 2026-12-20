@@ -49,7 +49,6 @@ export interface Translations {
   voiceTextFallbackNote: string;
   voiceUnavailableNote: string;
   voicePlaybackFailed: string;
-  voiceUrlExpiredNote: string;
   retryAudioButton: string;
   voiceDeviceNote: string;
   demoModeLabel: string;
@@ -58,28 +57,15 @@ export interface Translations {
   demoClearOption: string;
   demoActiveBanner: string;
   demoExitButton: string;
-  wearCapScarf: string;
-  wearSweater: string;
-  wearComfortable: string;
-  wearWarmHydrate: string;
-  wearMaskNote: string;
   dewPointAlertTitle: string;
   dewPointAlertBody: (spreadC: string) => string;
-  sightlineHeading: string;
-  sightlineLabels: [string, string, string, string];
-  indoorPlanTitle: string;
-  indoorPlanSubtitle: string;
   indoorPlanItems: [string, string, string];
   groundTruthTitle: string;
   groundTruthSubtitle: string;
   groundTruthOptions: { clear: string; misty: string; dense: string };
   groundTruthLogged: (label: string, timeText: string) => string;
   windowSectionTitle: string;
-  windowFoundHeadline: string;
   windowAfterPrefix: (timeText: string) => string;
-  windowDurationLabel: string;
-  windowFullStretchLabel: string;
-  windowHourlyCaution: string;
   windowNoneHeadline: string;
   windowNoneDetail: string;
   windowRelativeBest: (timeText: string, aqi: number, visText: string, advisory: string) => string;
@@ -254,7 +240,6 @@ const hi: Translations = {
   voiceUnavailableNote:
     'इस समय ऑडियो उपलब्ध नहीं है — आप ऊपर पूरा संदेश पढ़ सकते हैं।',
   voicePlaybackFailed: 'ऑडियो चल नहीं सका। कृपया दोबारा प्रयास करें या ऊपर संदेश पढ़ें।',
-  voiceUrlExpiredNote: 'ऑडियो लिंक की समय-सीमा समाप्त हो गई थी, नया ऑडियो लाया जा रहा है…',
   retryAudioButton: 'ऑडियो फिर से चलाएं',
   voiceDeviceNote: 'फ़ोन की हिंदी आवाज़ में सलाह सुनाई जा रही है।',
   demoModeLabel: 'डेमो उदाहरण देखें',
@@ -263,18 +248,9 @@ const hi: Translations = {
   demoClearOption: 'सुबह 10:00 · खिली धूप',
   demoActiveBanner: 'यह केवल उदाहरण (सिमुलेशन) है — वास्तविक ताज़ा मौसम नहीं।',
   demoExitButton: 'लाइव मौसम देखें',
-  wearCapScarf: 'टोपी व मफलर पहनें',
-  wearSweater: 'हल्का स्वेटर रखें',
-  wearComfortable: 'सामान्य आरामदायक कपड़े',
-  wearWarmHydrate: 'पानी साथ रखें',
-  wearMaskNote: 'संवेदनशील हैं तो हल्का मास्क पहनें',
   dewPointAlertTitle: 'पार्क व खुले मैदान में तेज़ कोहरा बनने की संभावना',
   dewPointAlertBody: spreadC =>
     `हवा और ओस का अंतर सिर्फ ${spreadC} °C है और हवा धीमी है — ज़मीन के पास कोहरा जल्दी घना हो सकता है।`,
-  sightlineHeading: 'सामने रास्ते पर आप कितनी दूर देख पाएंगे',
-  sightlineLabels: ['आप (0मी)', 'बेंच (50मी)', 'गेट (200मी)', 'मोड़ (500मी+)'],
-  indoorPlanTitle: 'बाहर हवा भारी हो तो आज का सरल विकल्प',
-  indoorPlanSubtitle: 'रोज़ की हल्की चाल बनाए रखने के लिए घर के अंदर सुरक्षित तरीका चुनें',
   indoorPlanItems: [
     'कमरे, बरामदे या बालकनी में 15 मिनट धीरे-धीरे टहलें',
     'कुर्सी या दीवार के सहारे हाथ-पैर की हल्की स्ट्रेचिंग करें',
@@ -285,12 +261,7 @@ const hi: Translations = {
   groundTruthOptions: { clear: 'साफ़ रास्ता', misty: 'हल्की धुंध', dense: 'घना कोहरा' },
   groundTruthLogged: (label, timeText) => `आपने ${timeText} पर "${label}" देखा — उसी अनुसार ध्यान रखें।`,
   windowSectionTitle: 'आज सैर का बेहतर समय',
-  windowFoundHeadline: 'सुझाया गया समय',
   windowAfterPrefix: timeText => `${timeText} के बाद सैर करें`,
-  windowDurationLabel: 'सुझाई गई अवधि',
-  windowFullStretchLabel: 'अनुकूल दिन का पूरा समय',
-  windowHourlyCaution:
-    'प्रति-घंटे का अनुमान पूरी सैर के दौरान एक जैसी स्थिति सुनिश्चित नहीं कर सकता।',
   windowNoneHeadline: 'आपके चुने समय में पूरी तरह साफ़ अंतराल नहीं मिला',
   windowNoneDetail:
     'सुबह की चुनी हुई समय-सीमा में कोहरा और हवा दोनों एक साथ पूरी तरह साफ़ नहीं मिले।',
@@ -485,7 +456,6 @@ const en: Translations = {
   voiceUnavailableNote:
     'Audio playback isn’t available right now — you can read the full guidance above.',
   voicePlaybackFailed: 'Audio could not play. Try again or read the guidance above.',
-  voiceUrlExpiredNote: 'The audio link expired; fetching a fresh clip…',
   retryAudioButton: 'Retry audio',
   voiceDeviceNote: 'Spoken aloud using your device voice.',
   demoModeLabel: 'Demo morning view',
@@ -494,18 +464,9 @@ const en: Translations = {
   demoClearOption: '10:00 AM · Clear sun',
   demoActiveBanner: 'Simulated demo morning preview — not current live weather.',
   demoExitButton: 'Back to live weather',
-  wearCapScarf: 'Cap & warm muffler',
-  wearSweater: 'Light sweater / jacket',
-  wearComfortable: 'Comfortable layers',
-  wearWarmHydrate: 'Carry drinking water',
-  wearMaskNote: 'Consider a light mask if sensitive',
   dewPointAlertTitle: 'Ground fog can thicken rapidly nearby',
   dewPointAlertBody: spreadC =>
     `Temperature is only ${spreadC} °C above dew point in calm air — mist near parks and open lanes may grow denser quickly.`,
-  sightlineHeading: 'How far down the park lane you can see',
-  sightlineLabels: ['You (0m)', 'Bench (50m)', 'Gate (200m)', 'Corner (500m+)'],
-  indoorPlanTitle: 'Gentle option if outdoor air stays heavy',
-  indoorPlanSubtitle: 'Keep your daily movement habit safe when outdoor air stays polluted',
   indoorPlanItems: [
     'Take a gentle 15-minute walk inside your home, courtyard, or veranda',
     'Do light seated or wall-supported calf and shoulder stretches',
@@ -516,12 +477,7 @@ const en: Translations = {
   groundTruthOptions: { clear: 'Clear path', misty: 'Light mist', dense: 'Dense fog' },
   groundTruthLogged: (label, timeText) => `You noted "${label}" at ${timeText}.`,
   windowSectionTitle: 'Best time to walk today',
-  windowFoundHeadline: 'Suggested window',
   windowAfterPrefix: timeText => `Walk after ${timeText}`,
-  windowDurationLabel: 'Walk duration',
-  windowFullStretchLabel: 'Full favourable daylight stretch',
-  windowHourlyCaution:
-    'Hourly forecast sampling cannot establish conditions throughout the walk.',
   windowNoneHeadline: 'No completely clear window in your chosen hours',
   windowNoneDetail:
     'Within your selected morning hours, fog visibility and air quality did not both stay clear together.',

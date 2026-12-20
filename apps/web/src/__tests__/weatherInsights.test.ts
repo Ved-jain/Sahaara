@@ -3,7 +3,6 @@ import type { HourlyReading } from '../api/types';
 import { formatTimeInZone } from '../utils/format';
 import {
   assessDewPointFogRisk,
-  deriveClothingCues,
   loadTodayGroundTruth,
   loadWeeklyWalkCount,
   recordCompletedWalk,
@@ -41,15 +40,6 @@ describe('weatherInsights and Hindi time formatting', () => {
 
     const zeroSpread = assessDewPointFogRisk(reading({ temperatureC: 0, dewPointC: 0, windKmh: 0, humidityPct: 95 }));
     expect(zeroSpread).toEqual({ likely: true, spreadC: 0 });
-  });
-
-  it('derives clothing and mask cues without showing mask cue on stale air', () => {
-    expect(deriveClothingCues(reading({ temperatureC: 8, usAqi: 135 }), true)).toEqual([
-      'cap_scarf',
-      'mask',
-    ]);
-    expect(deriveClothingCues(reading({ temperatureC: 14, usAqi: 135 }), false)).toEqual(['sweater']);
-    expect(deriveClothingCues(reading({ temperatureC: 28, usAqi: 40 }), true)).toEqual(['hydrate']);
   });
 
   it('persists gate ground-truth observations for the current day and counts weekly walks', () => {

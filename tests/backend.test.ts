@@ -145,6 +145,42 @@ test('HTTP contract covers adult onboarding, preference version conflicts, envir
   const environment = await request('/environment', { headers });
   assert.equal(environment.status, 200);
   assert.equal((await environment.json()).data.snapshot.cellKey, '28.6,77.2');
+
+  // Verify live Open-Meteo current 15-min readings and explicit ?refresh=1 cache bypass.
+  let fetchCount = 0;
+  const liveStore = memoryStore(() => now);
+  const liveForecasts = environmentService(liveStore, async input => {
+    fetchCount++;
+    const isAir = String(input).includes('air-quality');
+    return Response.json(isAir
+      ? {
+          ...air,
+          current_units: { time: 'iso8601', us_aqi: 'USAQI', pm2_5: 'μg/m³', pm10: 'μg/m³' },
+          current: { time: '2026-12-17T02:00', us_aqi: 184, pm2_5: 76.4, pm10: 80.6 },
+        }
+      : {
+          ...weather,
+          current_units: { time: 'iso8601', temperature_2m: '°C', visibility: 'm', wind_speed_10m: 'km/h', is_day: '' },
+          current: { time: '2026-12-17T02:45', temperature_2m: 19.8, visibility: 7560, wind_speed_10m: 4.7, is_day: 1 },
+        },
+    );
+  }, () => now);
+  const liveApi = createApi({ store: liveStore, environment: liveForecasts, voice: async () => null });
+  const liveReq = (p: string, init?: RequestInit) => liveApi(new Request(`http://localhost/v1${p}`, init));
+  const liveDev = await (await liveReq('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) })).json();
+  const liveHdr = { Authorization: `Bearer ${liveDev.data.token}` };
+  await liveReq('/preferences', { method: 'PUT', headers: liveHdr, body: JSON.stringify({ expectedVersion: 0, location: { lat: 28.6, lon: 77.2 } }) });
+
+  const env1 = (await (await liveReq('/environment', { headers: liveHdr })).json()).data;
+  assert.equal(env1.current.temperatureC, 19.8);
+  assert.equal(env1.current.usAqi, 184);
+  assert.equal(fetchCount, 2);
+
+  await liveReq('/environment', { headers: liveHdr });
+  assert.equal(fetchCount, 2);
+
+  await liveReq('/environment?refresh=1', { headers: liveHdr });
+  assert.equal(fetchCount, 4);
   const voice = await request('/voice/consider_later?lang=hi', { headers });
   const { data } = await voice.json();
   assert.equal(data.status, 'unavailable');
@@ -243,12 +279,41 @@ test('server-side Apnapan status, voice cloning upload, and speech routes work w
   form.append('file', new Blob(['mock-audio-bytes'], { type: 'audio/webm' }), 'sample.webm');
   const cloneRes = await request('/apnapan/clone', { method: 'POST', headers, body: form });
   assert.equal(cloneRes.status, 201);
-  assert.deepEqual((await cloneRes.json()).data, { voiceId: 'voice_test_123', speakerName: 'Ved' });
+  const cloneData = (await cloneRes.json()).data;
+  assert.equal(cloneData.voiceId, 'voice_test_123');
+  assert.equal(cloneData.speakerName, 'Ved');
+  assert.match(cloneData.shareCode, /^[0-9A-F]{6}$/);
   assert.equal(capturedSpeaker, 'Ved');
+
+  const otherDevice = await request('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) });
+  const thirdDevice = await request('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) });
+  const { data: { token: otherToken } } = await otherDevice.json();
+  const { data: { token: thirdToken } } = await thirdDevice.json();
+  const otherHeaders = { Authorization: `Bearer ${otherToken}` };
+  const thirdHeaders = { Authorization: `Bearer ${thirdToken}` };
+  assert.equal((await request('/apnapan/speak', {
+    method: 'POST',
+    headers: otherHeaders,
+    body: JSON.stringify({ voiceId: 'voice_test_123', text: 'सुबह की हवा ठंडी है।', language: 'hi' }),
+  })).status, 403);
+
+  // Concurrent share-code claims must both succeed without clobbering each other's VOICE_GRANT#.
+  const [claimRes, thirdClaimRes] = await Promise.all([
+    request(`/apnapan/status?shareCode=${cloneData.shareCode}`, { headers: otherHeaders }),
+    request(`/apnapan/status?shareCode=${cloneData.shareCode}`, { headers: thirdHeaders }),
+  ]);
+  assert.equal(claimRes.status, 200);
+  assert.equal(thirdClaimRes.status, 200);
+  assert.deepEqual((await claimRes.json()).data.sharedVoice, {
+    voiceId: 'voice_test_123',
+    speakerName: 'Ved',
+    packClips: [],
+  });
+  assert.equal((await request('/replay/2025-12-24', { headers: otherHeaders })).status, 200);
 
   const speakRes = await request('/apnapan/speak', {
     method: 'POST',
-    headers,
+    headers: otherHeaders,
     body: JSON.stringify({ voiceId: 'voice_test_123', text: 'सुबह की हवा ठंडी है।', language: 'hi' }),
   });
   assert.equal(speakRes.status, 200);
@@ -256,6 +321,14 @@ test('server-side Apnapan status, voice cloning upload, and speech routes work w
   assert.equal(spoken.contentType, 'audio/mpeg');
   assert.equal(Buffer.from(spoken.audioBase64, 'base64').toString('utf8'), 'ID3-mock-mp3');
   assert.equal(capturedText, 'सुबह की हवा ठंडी है।');
+
+  const thirdSpeakRes = await request('/apnapan/speak', {
+    method: 'POST',
+    headers: thirdHeaders,
+    body: JSON.stringify({ voiceId: 'voice_test_123', text: 'नमस्ते।', language: 'hi' }),
+  });
+  assert.equal(thirdSpeakRes.status, 200);
+  assert.equal(capturedText, 'नमस्ते।');
 });
 
 test('chatterbox custom voice clones WAV, chunks long Hindi text, caches, and merges WAV cleanly', async () => {
@@ -354,4 +427,27 @@ test('chatterbox custom voice clones WAV, chunks long Hindi text, caches, and me
   assert.equal(gpuHealthCalls, 1);
   assert.equal(gpuSpeakCalls, 1);
   assert.equal(gpuSpoken.contentType, 'audio/wav');
+
+  const memStore = memoryAudioBlobStore();
+  const s3SignedService = apnapanVoiceService({
+    blobStore: {
+      ...memStore,
+      async getSignedUrl(key) { return `https://s3.example.test/${key}`; },
+    },
+    customVoiceUrl: 'http://127.0.0.1:8008',
+    fetcher: async url => String(url).endsWith('/prepare')
+      ? Response.json({ ok: true })
+      : Response.json({ audioBase64: buildTinyWav(8).toString('base64'), contentType: 'audio/wav' }),
+  });
+  const signedClone = await s3SignedService.cloneVoice({
+    speakerName: 'Ved', audioBytes: buildTinyWav(5), contentType: 'audio/wav', filename: 'ved.wav',
+  });
+  const signedSpoken = await s3SignedService.synthesizeSpeech({
+    voiceId: signedClone.voiceId,
+    text: 'नमस्ते।',
+    language: 'hi',
+    packClipKey: 'road_fog_alert',
+  });
+  assert.match(signedSpoken.audioUrl ?? '', /^https:\/\/s3\.example\.test\/packs\/apnapan\/.*\/hi\/road_fog_alert\.wav$/);
+  assert.equal(signedSpoken.audioBase64, undefined);
 });

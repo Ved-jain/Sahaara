@@ -26,7 +26,10 @@ import {
   base64AudioToObjectUrl,
   type ApnapanProfile,
   type ElderPrecaution,
+  type VoicePackClipKey,
 } from '../utils/apnapanVoice';
+import { formatNumber, formatTimeInZone, formatVisibility, hasNumericValue } from '../utils/format';
+import { loadPackClip } from '../utils/voicePackStore';
 import { WeatherPhotoHero } from './WeatherPhotoHero';
 
 interface AdvisoryCardProps {
@@ -34,6 +37,7 @@ interface AdvisoryCardProps {
   current?: HourlyReading | null;
   weatherFresh?: boolean;
   airFresh?: boolean;
+  timeZone?: string;
   precautions?: ElderPrecaution[];
   spokenCommandText?: string | null;
   apnapan?: ApnapanProfile | null;
@@ -94,6 +98,7 @@ export function AdvisoryCard({
   current = null,
   weatherFresh = true,
   airFresh = true,
+  timeZone = 'Asia/Kolkata',
   precautions = [],
   spokenCommandText = null,
   apnapan = null,
@@ -114,10 +119,11 @@ export function AdvisoryCard({
   const greetingAudioRef = useRef<HTMLAudioElement | null>(null);
   const speechRef = useRef<SpeechSynthesisUtterance | null>(null);
   const clonedUrlRef = useRef<string | null>(null);
+  const clonedUrlExpiresAtRef = useRef(0);
   const playbackSessionRef = useRef(0);
 
   const [playbackState, setPlaybackState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
-  const [speechNotice, setSpeechNotice] = useState<'apnapan' | 'device' | null>(null);
+  const [speechNotice, setSpeechNotice] = useState<'apnapan' | 'device' | 'fallback' | null>(null);
   const [synthesizingAi, setSynthesizingAi] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [refreshingExpiredAudio, setRefreshingExpiredAudio] = useState(false);
@@ -160,6 +166,7 @@ export function AdvisoryCard({
       }
       clonedUrlRef.current = null;
     }
+    clonedUrlExpiresAtRef.current = 0;
   }
 
   useEffect(() => {
@@ -174,7 +181,7 @@ export function AdvisoryCard({
     return () => {
       stopAllAudio();
     };
-  }, [audioUrl, visibleVoiceText, language, advisory.status, apnapan?.updatedAt]);
+  }, [audioUrl, visibleVoiceText, spokenCommandText, language, advisory.status, apnapan?.updatedAt]);
 
   function isAudioUrlExpired(currentVoice: VoiceResponse | null): boolean {
     if (!currentVoice?.expiresAt) return false;
@@ -182,7 +189,10 @@ export function AdvisoryCard({
     return Number.isFinite(expiry) && Date.now() >= expiry - 5_000;
   }
 
-  async function startAudioElement(urlToPlay: string, notice: 'apnapan' | 'device' | null = null) {
+  async function startAudioElement(
+    urlToPlay: string,
+    notice: 'apnapan' | 'device' | 'fallback' | null = null,
+  ) {
     const audio = audioRef.current;
     if (!audio) {
       setPlaybackError(t.voicePlaybackFailed);
@@ -202,7 +212,7 @@ export function AdvisoryCard({
     }
   }
 
-  function speakViaBrowser(textToSpeak: string, notice: 'apnapan' | 'device' = 'device') {
+  function speakViaBrowser(textToSpeak: string, notice: 'apnapan' | 'device' | 'fallback' = 'device') {
     if (!hasBrowserSpeech) {
       setPlaybackState('ended');
       return;
@@ -246,34 +256,106 @@ export function AdvisoryCard({
     }
   }
 
-  async function playGreetingThenGuidance() {
+  async function playGreetingClip(): Promise<boolean> {
     if (!apnapan?.greetingDataUrl) return false;
     try {
       const greeting = new Audio(apnapan.greetingDataUrl);
       greetingAudioRef.current = greeting;
       setSpeechNotice('apnapan');
       setPlaybackState('playing');
-      greeting.onended = () => {
-        if (greetingAudioRef.current !== greeting) return;
-        greetingAudioRef.current = null;
-        if (audioUrl) {
-          void startAudioElement(audioUrl, 'apnapan');
-        } else {
-          speakViaBrowser(speechTextToSpeak, 'apnapan');
-        }
-      };
-      greeting.onerror = () => {
-        if (greetingAudioRef.current !== greeting) return;
-        greetingAudioRef.current = null;
-        if (audioUrl) void startAudioElement(audioUrl);
-        else speakViaBrowser(speechTextToSpeak, 'device');
-      };
-      await greeting.play();
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
+          resolve();
+        };
+        greeting.onended = finish;
+        greeting.onerror = finish;
+        greeting.onpause = finish;
+        greeting.play().catch(err => {
+          if (settled) return;
+          settled = true;
+          if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
+          reject(err);
+        });
+      });
       return true;
     } catch {
       greetingAudioRef.current = null;
       return false;
     }
+  }
+
+  async function playStandardFallback(fallbackNotice = false): Promise<boolean> {
+    if (audioUrl) {
+      let nextUrl: string | null = audioUrl;
+      if (isAudioUrlExpired(voice)) {
+        setRefreshingExpiredAudio(true);
+        const refreshed = await onRefreshVoice();
+        setRefreshingExpiredAudio(false);
+        nextUrl = refreshed?.status === 'available' ? refreshed.audioUrl : null;
+      }
+      if (nextUrl) {
+        if (audioRef.current) audioRef.current.currentTime = 0;
+        await startAudioElement(nextUrl, fallbackNotice ? 'fallback' : null);
+        return true;
+      }
+    }
+    if (hasBrowserSpeech && speechTextToSpeak) {
+      speakViaBrowser(speechTextToSpeak, fallbackNotice ? 'fallback' : apnapan?.speakerName ? 'apnapan' : 'device');
+      return true;
+    }
+    return false;
+  }
+
+  async function trySavedVoicePackSequence(): Promise<boolean> {
+    if (!apnapan?.elevenLabsVoiceId) return false;
+    const keys: VoicePackClipKey[] = [`advisory_${advisory.status}`];
+    for (const p of precautions) {
+      if (p.kind === 'jacket') keys.push('cue_jacket');
+      else if (p.kind === 'mask') keys.push('cue_mask');
+      else if (p.kind === 'locality') keys.push('cue_fog_park');
+    }
+    const blobs: Blob[] = [];
+    for (const key of keys) {
+      const b = await loadPackClip(apnapan.elevenLabsVoiceId, language, key);
+      if (b) blobs.push(b);
+    }
+    if (blobs.length === 0) return false;
+
+    const sessionId = playbackSessionRef.current;
+    for (let i = 0; i < blobs.length; i++) {
+      if (playbackSessionRef.current !== sessionId) return true;
+      const url = URL.createObjectURL(blobs[i]!);
+      clonedUrlRef.current = url;
+      clonedUrlExpiresAtRef.current = Infinity;
+      const audio = audioRef.current;
+      if (!audio) return false;
+      setPlaybackError(null);
+      setSpeechNotice('apnapan');
+      audio.src = url;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
+            audio.removeEventListener('ended', onDone);
+            audio.removeEventListener('error', onErr);
+          };
+          const onDone = () => { cleanup(); resolve(); };
+          const onErr = () => { cleanup(); reject(new Error('pack playback error')); };
+          audio.addEventListener('ended', onDone, { once: true });
+          audio.addEventListener('error', onErr, { once: true });
+          setPlaybackState('playing');
+          audio.play().catch(err => { cleanup(); reject(err); });
+        });
+      } catch {
+        setPlaybackState('idle');
+        return false;
+      }
+    }
+    if (playbackSessionRef.current === sessionId) setPlaybackState('ended');
+    return true;
   }
 
   async function handlePlayToggle() {
@@ -297,10 +379,14 @@ export function AdvisoryCard({
       }
     }
 
+    const hasFreshClonedUrl = Boolean(
+      clonedUrlRef.current && Date.now() < clonedUrlExpiresAtRef.current,
+    );
+
     if (
       (playbackState === 'paused' || playbackState === 'ended') &&
       audio &&
-      (clonedUrlRef.current || (audioUrl && !isAudioUrlExpired(voice)))
+      (hasFreshClonedUrl || (audioUrl && !isAudioUrlExpired(voice)))
     ) {
       try {
         if (playbackState === 'ended') audio.currentTime = 0;
@@ -312,7 +398,7 @@ export function AdvisoryCard({
       }
     }
 
-    // Priority 1: Server-side ElevenLabs voice (cloned or Free-tier narrator + personal recorded intro)
+    // Priority 1: Server-side cloned / narrator voice with clean fallback if custom GPU is offline
     if (hasElevenLabs && apnapan?.elevenLabsVoiceId && client && speechTextToSpeak) {
       const sessionId = ++playbackSessionRef.current;
       setSynthesizingAi(true);
@@ -324,75 +410,42 @@ export function AdvisoryCard({
           language,
         );
         if (apnapan.voiceKind === 'narrator' && apnapan.greetingDataUrl) {
-          try {
-            const greeting = new Audio(apnapan.greetingDataUrl);
-            greetingAudioRef.current = greeting;
-            setSpeechNotice('apnapan');
-            setPlaybackState('playing');
-            const greetingDone = new Promise<void>(resolve => {
-              greeting.onended = () => {
-                if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
-                resolve();
-              };
-              greeting.onerror = () => {
-                if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
-                resolve();
-              };
-            });
-            await greeting.play();
-            if (playbackSessionRef.current !== sessionId) return;
-            setSynthesizingAi(false);
-            await greetingDone;
-          } catch {
-            greetingAudioRef.current = null;
-          }
-          if (playbackSessionRef.current !== sessionId) return;
-          const result = await ttsPromise;
-          if (playbackSessionRef.current !== sessionId) return;
           setSynthesizingAi(false);
-          const objectUrl = base64AudioToObjectUrl(result.audioBase64, result.contentType);
-          clonedUrlRef.current = objectUrl;
-          await startAudioElement(objectUrl, 'apnapan');
-          return;
+          await playGreetingClip();
+          if (playbackSessionRef.current !== sessionId) return;
         }
         const result = await ttsPromise;
         if (playbackSessionRef.current !== sessionId) return;
-        const objectUrl = base64AudioToObjectUrl(result.audioBase64, result.contentType);
-        clonedUrlRef.current = objectUrl;
         setSynthesizingAi(false);
-        await startAudioElement(objectUrl, 'apnapan');
+        const targetUrl =
+          result.audioUrl ?? base64AudioToObjectUrl(result.audioBase64 ?? '', result.contentType);
+        clonedUrlRef.current = targetUrl;
+        clonedUrlExpiresAtRef.current = result.audioUrl ? Date.now() + 270_000 : Infinity;
+        await startAudioElement(targetUrl, 'apnapan');
         return;
       } catch (err) {
         if (playbackSessionRef.current !== sessionId) return;
         setSynthesizingAi(false);
+        if (await trySavedVoicePackSequence()) return;
+        if (await playStandardFallback(true)) return;
         setPlaybackError(err instanceof Error ? err.message : t.voicePlaybackFailed);
         return;
       }
     }
 
-    // Priority 2: Recorded loved-one voice intro + guidance
-    if (hasGreetingAudio && (await playGreetingThenGuidance())) {
-      return;
-    }
-
-    // Priority 3: Backend Polly audioUrl or browser speech synthesis
-    if (audioUrl) {
-      let nextUrl: string | null = audioUrl;
-      if (isAudioUrlExpired(voice)) {
-        setRefreshingExpiredAudio(true);
-        const refreshed = await onRefreshVoice();
-        setRefreshingExpiredAudio(false);
-        nextUrl = refreshed?.status === 'available' ? refreshed.audioUrl : null;
-      }
-      if (nextUrl) {
-        if (audio) audio.currentTime = 0;
-        await startAudioElement(nextUrl);
+    // Priority 2: Recorded loved-one voice intro + Polly or device voice guidance
+    if (hasGreetingAudio) {
+      const sessionId = playbackSessionRef.current;
+      const played = await playGreetingClip();
+      if (playbackSessionRef.current !== sessionId) return;
+      if (played) {
+        await playStandardFallback(false);
         return;
       }
     }
 
-    if (hasBrowserSpeech && speechTextToSpeak) {
-      speakViaBrowser(speechTextToSpeak, apnapan?.speakerName ? 'apnapan' : 'device');
+    // Priority 3: Backend Polly audioUrl or browser speech synthesis
+    if (await playStandardFallback(false)) {
       return;
     }
 
@@ -420,16 +473,20 @@ export function AdvisoryCard({
         : `Listen in ${apnapan.speakerName.trim()}’s voice`
       : t.listenButton;
 
-  const buttonLabel =
-    refreshingExpiredAudio || voiceLoading || synthesizingAi
-      ? t.loadingVoice
-      : playbackState === 'playing'
-        ? t.pauseButton
-        : playbackState === 'paused'
-          ? t.resumeButton
-          : playbackState === 'ended'
-            ? t.replayButton
-            : defaultListenLabel;
+  const audioPreparing =
+    refreshingExpiredAudio ||
+    synthesizingAi ||
+    (!hasElevenLabs && !hasGreetingAudio && !hasBrowserSpeech && voiceLoading);
+
+  const buttonLabel = audioPreparing
+    ? t.loadingVoice
+    : playbackState === 'playing'
+      ? t.pauseButton
+      : playbackState === 'paused'
+        ? t.resumeButton
+        : playbackState === 'ended'
+          ? t.replayButton
+          : defaultListenLabel;
 
   const progressPct =
     progress.duration > 0 ? Math.min(100, Math.round((progress.current / progress.duration) * 100)) : 0;
@@ -482,6 +539,32 @@ export function AdvisoryCard({
             <p className="text-lg leading-relaxed text-ink-muted">{copy.summary}</p>
           </div>
         </div>
+
+        {/* Live reading summary strip so real-time updates are visible immediately */}
+        {current ? (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
+            {airFresh && hasNumericValue(current.usAqi) ? (
+              <span className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 tabular-nums">
+                US AQI {Math.round(current.usAqi)}
+              </span>
+            ) : null}
+            {weatherFresh && hasNumericValue(current.visibilityM) ? (
+              <span className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 tabular-nums">
+                {hi ? 'दृश्यता' : 'View'} {formatVisibility(current.visibilityM, language).primary}
+              </span>
+            ) : null}
+            {weatherFresh && hasNumericValue(current.windKmh) ? (
+              <span className="rounded-lg border border-border bg-surface-subtle px-2.5 py-1 tabular-nums">
+                {hi ? 'हवा' : 'Wind'} {formatNumber(current.windKmh, 0)} km/h
+              </span>
+            ) : null}
+            <span className="ml-auto text-xs font-semibold text-ink-muted">
+              {advisory.mode === 'live'
+                ? `${hi ? 'ताज़ा' : 'Live'} · ${formatTimeInZone(advisory.validAt, timeZone, language)}`
+                : null}
+            </span>
+          </div>
+        ) : null}
 
         {/* Direct, plain-language elder precautions: wear jacket / wear mask / avoid fog */}
         {precautions.length > 0 ? (
@@ -555,7 +638,7 @@ export function AdvisoryCard({
               <button
                 type="button"
                 onClick={handlePlayToggle}
-                disabled={refreshingExpiredAudio || voiceLoading || synthesizingAi}
+                disabled={audioPreparing}
                 aria-pressed={playbackState === 'playing'}
                 className="inline-flex min-h-[58px] w-full items-center justify-center gap-3 rounded-xl bg-black px-5 py-3 text-xl font-bold text-white transition-colors hover:bg-brand-hover disabled:opacity-70"
               >
@@ -574,14 +657,20 @@ export function AdvisoryCard({
                   {hasElevenLabs
                     ? apnapan?.voiceKind === 'narrator'
                       ? hi
-                        ? 'आपकी आवाज़ में अभिवादन और ElevenLabs AI आवाज़ में पूरा मौसम सुनाया जा रहा है।'
-                        : 'Playing your personal greeting followed by ElevenLabs AI speech.'
+                        ? 'आपकी आवाज़ में अभिवादन और AI आवाज़ में पूरा मौसम सुनाया जा रहा है।'
+                        : 'Playing your personal greeting followed by AI speech.'
                       : hi
                         ? 'अपनापन कस्टम क्लोन आवाज़ में पूरा मौसम सुनाया जा रहा है।'
                         : 'Speaking full forecast in your cloned Apnapan voice.'
                     : hi
                       ? 'पहले आपकी रिकॉर्डिंग चली, फिर फ़ोन की आवाज़। पूरे मौसम को अपनी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में अपनी आवाज़ जोड़ें।'
                       : 'Playing your recorded clip followed by device voice. Clone your voice in Settings → Apnapan to hear the full forecast in your voice.'}
+                </p>
+              ) : speechNotice === 'fallback' && playbackState === 'playing' ? (
+                <p className="text-sm font-medium text-ink-muted">
+                  {hi
+                    ? 'कस्टम वॉइस सर्वर अभी उपलब्ध नहीं है — सामान्य आवाज़ में सुनाया जा रहा है।'
+                    : 'Custom voice server is unavailable right now — playing standard voice.'}
                 </p>
               ) : speechNotice === 'device' && playbackState === 'playing' ? (
                 <p className="text-sm font-medium text-ink-muted">

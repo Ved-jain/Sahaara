@@ -6,18 +6,27 @@ import {
   LocateFixed,
   MapPinCheck,
   Play,
+  ShieldAlert,
   Square,
   Volume2,
 } from 'lucide-react';
 import { startWalk, updateWalk, validZone } from '../../../../packages/core/src/geofence';
 import type { WalkZone } from '../../../../packages/core/src/geofence';
-import type { Language } from '../api/types';
+import {
+  findNearestRoad,
+  findNearestSafePark,
+  startRoadExposure,
+  updateRoadExposure,
+} from '../../../../packages/core/src/roadRisk';
+import type { HourlyReading, Language } from '../api/types';
 import { useForegroundWalk } from '../hooks/useForegroundWalk';
 import type { RunningWalk, WalkEvent } from '../hooks/useForegroundWalk';
 import { departureText, walkCopy } from './walkCopy';
 import { useSharedWalk } from '../hooks/useSharedWalk';
 import type { SahaaraApiClient } from '../api/client';
 import type { FamilyLink } from './FamilyPanel';
+import { resolvePackClipUrl, type ApnapanProfile } from '../utils/apnapanVoice';
+import { fetchNearbyRoadsAndParks, type NearbyRoadContext } from '../utils/osmRoads';
 import { loadWeeklyWalkCount, recordCompletedWalk } from '../utils/weatherInsights';
 
 const zoneKey = 'sahaara.walkZone';
@@ -53,14 +62,28 @@ function loadZone(): WalkZone | null {
   }
 }
 
+const demoRoadFogSamples = [
+  { second: 0, roadDistM: 45, roadName: 'Lodhi Gardens Path', visM: 320, insideSafe: true, park: 'Lodhi Gardens' },
+  { second: 15, roadDistM: 6, roadName: 'Lodhi Road', visM: 320, insideSafe: false, park: 'Lodhi Gardens (~110 m inside)' },
+  { second: 35, roadDistM: 5, roadName: 'Lodhi Road', visM: 320, insideSafe: false, park: 'Lodhi Gardens (~125 m inside)' },
+  { second: 62, roadDistM: 4, roadName: 'Lodhi Road', visM: 320, insideSafe: false, park: 'Lodhi Gardens (~140 m inside)' },
+  { second: 85, roadDistM: 35, roadName: 'Lodhi Gardens Inner Lane', visM: 320, insideSafe: true, park: 'Lodhi Gardens' },
+];
+
 export function WalkingZone({
   language,
   client,
   familyLinks = [],
+  current = null,
+  weatherFresh = true,
+  apnapan = null,
 }: {
   language: Language;
   client?: SahaaraApiClient;
   familyLinks?: FamilyLink[];
+  current?: HourlyReading | null;
+  weatherFresh?: boolean;
+  apnapan?: ApnapanProfile | null;
 }) {
   const hi = language === 'hi';
   const t = walkCopy[language];
@@ -135,11 +158,19 @@ export function WalkingZone({
   const [walk, setWalk] = useState<RunningWalk | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [demoIndex, setDemoIndex] = useState(0);
+  const [roadDemoActive, setRoadDemoActive] = useState(false);
+  const [roadDemoIdx, setRoadDemoIdx] = useState(0);
+  const [roadState, setRoadState] = useState(() => startRoadExposure());
   const [spoken, setSpoken] = useState(true);
   const [audioError, setAudioError] = useState(false);
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
+  const cloneAlertAudioRef = useRef<HTMLAudioElement | null>(null);
+  const roadContextRef = useRef<NearbyRoadContext | null>(null);
+  const roadDemoStartRef = useRef<number>(Date.now());
   const announced = useRef(0);
+  const roadAnnounced = useRef(0);
   const running = Boolean(walk && walk.state.status !== 'STOPPED');
+  const activeVisM = weatherFresh ? (current?.visibilityM ?? null) : null;
 
   const update = useCallback((event: WalkEvent) => {
     setWalk(current => {
@@ -153,8 +184,33 @@ export function WalkingZone({
     (event: WalkEvent) => {
       send(event);
       update(event);
+      if (event.type === 'sample' && walk?.mode === 'real') {
+        const fix = event.fix;
+        const zoneRef = walk.zone;
+        void fetchNearbyRoadsAndParks(fix).then(ctx => {
+          roadContextRef.current = ctx;
+          if (ctx.unavailable) return;
+          const nearestRoad = findNearestRoad(fix, ctx.roads);
+          const nearestPark = findNearestSafePark(fix, ctx.parks);
+          const distFromZone = Math.hypot(
+            (fix.lat - zoneRef.lat) * 111_195,
+            (fix.lon - zoneRef.lon) * 97_000,
+          );
+          setRoadState(prev =>
+            updateRoadExposure(prev, {
+              now: event.now,
+              accuracyM: fix.accuracyM,
+              roadDistanceM: nearestRoad?.distanceM ?? null,
+              roadName: nearestRoad?.name ?? null,
+              insideSafeZone: distFromZone <= Math.max(20, zoneRef.radiusM - 25),
+              visibilityM: activeVisM,
+              saferPark: nearestPark,
+            }),
+          );
+        });
+      }
     },
-    [send, update],
+    [send, update, walk?.mode, walk?.zone, activeVisM],
   );
   const finish = useCallback(() => {
     updateLive({ type: 'stop', now: Date.now() });
@@ -179,43 +235,86 @@ export function WalkingZone({
     return () => window.clearInterval(timer);
   }, [running, walk?.mode, walk?.state.startedAt, update, end]);
 
-  const speak = useCallback(() => {
-    const speech = window.speechSynthesis;
-    const voice = speech
-      ?.getVoices()
-      .find(v => v.lang.toLowerCase().split('-')[0] === language && v.localService);
-    if (!voice || typeof SpeechSynthesisUtterance === 'undefined') {
-      setAudioError(true);
-      return;
-    }
-    if (utterance.current) speech.cancel();
-    const line = new SpeechSynthesisUtterance(departureText[language]);
-    utterance.current = line;
-    line.voice = voice;
-    line.lang = voice.lang;
-    line.rate = 0.9;
-    line.onerror = event => {
-      if (utterance.current === line) {
-        utterance.current = null;
-        if (event.error !== 'interrupted' && event.error !== 'canceled') setAudioError(true);
+  const speakAlertClip = useCallback(
+    async (clipKey: 'zone_exit' | 'road_fog_alert') => {
+      if (apnapan?.elevenLabsVoiceId) {
+        try {
+          const url = await resolvePackClipUrl(
+            client,
+            apnapan.elevenLabsVoiceId,
+            language,
+            clipKey,
+            apnapan.speakerName,
+          );
+          if (url) {
+            cloneAlertAudioRef.current?.pause();
+            const audio = new Audio(url);
+            cloneAlertAudioRef.current = audio;
+            audio.onended = () => URL.revokeObjectURL(url);
+            setAudioError(false);
+            await audio.play();
+            return;
+          }
+        } catch {
+          // Fall back smoothly to on-device Hindi/English voice if custom audio isn't cached or fails.
+        }
       }
-    };
-    line.onend = () => {
-      if (utterance.current === line) utterance.current = null;
-    };
-    setAudioError(false);
-    speech.speak(line);
-  }, [language]);
+
+      const speech = window.speechSynthesis;
+      const fallbackMessage =
+        clipKey === 'road_fog_alert'
+          ? hi
+            ? 'कोहरा ज़्यादा है और आप सड़क के पास काफ़ी देर से चल रहे हैं — कृपया किसी सुरक्षित पार्क या अंदरूनी रास्ते पर आ जाएं।'
+            : 'There is fog around and you are near the road — please move into a safer park or colony lane.'
+          : departureText[language];
+      const voice = speech
+        ?.getVoices()
+        .find(v => v.lang.toLowerCase().split('-')[0] === language && v.localService);
+      if (!voice || typeof SpeechSynthesisUtterance === 'undefined') {
+        setAudioError(true);
+        return;
+      }
+      if (utterance.current) speech.cancel();
+      const line = new SpeechSynthesisUtterance(fallbackMessage);
+      utterance.current = line;
+      line.voice = voice;
+      line.lang = voice.lang;
+      line.rate = 0.9;
+      line.onerror = event => {
+        if (utterance.current === line) {
+          utterance.current = null;
+          if (event.error !== 'interrupted' && event.error !== 'canceled') setAudioError(true);
+        }
+      };
+      line.onend = () => {
+        if (utterance.current === line) utterance.current = null;
+      };
+      setAudioError(false);
+      speech.speak(line);
+    },
+    [apnapan?.elevenLabsVoiceId, apnapan?.speakerName, client, hi, language],
+  );
+
+  const speak = useCallback(() => {
+    void speakAlertClip('zone_exit');
+  }, [speakAlertClip]);
 
   useEffect(() => {
     const count = walk?.state.reminders ?? 0;
     if (!running || count <= announced.current) return;
     announced.current = count;
-    if (spoken) speak();
-  }, [walk?.state.reminders, running, spoken, speak]);
+    if (spoken) void speakAlertClip('zone_exit');
+  }, [walk?.state.reminders, running, spoken, speakAlertClip]);
+
+  useEffect(() => {
+    if (roadState.roadAlerts <= roadAnnounced.current) return;
+    roadAnnounced.current = roadState.roadAlerts;
+    if (spoken) void speakAlertClip('road_fog_alert');
+  }, [roadState.roadAlerts, spoken, speakAlertClip]);
 
   useEffect(() => {
     function silence() {
+      cloneAlertAudioRef.current?.pause();
       if (!utterance.current) return;
       utterance.current = null;
       window.speechSynthesis?.cancel();
@@ -295,6 +394,9 @@ export function WalkingZone({
     }
     setLinkId('');
     announced.current = 0;
+    roadAnnounced.current = 0;
+    setRoadDemoActive(false);
+    setRoadState(startRoadExposure());
     window.speechSynthesis?.getVoices();
     setFormNotice(null);
     setAudioError(false);
@@ -302,6 +404,49 @@ export function WalkingZone({
     setElapsedMs(0);
     setDemoIndex(0);
     setWalk({ zone: activeZone, mode, state: startWalk(Date.now()) });
+  }
+
+  function startRoadDemo() {
+    announced.current = 0;
+    roadAnnounced.current = 0;
+    setRoadDemoActive(true);
+    setRoadDemoIdx(1);
+    const t0 = Date.now();
+    roadDemoStartRef.current = t0;
+    const s0 = demoRoadFogSamples[0]!;
+    setRoadState(
+      updateRoadExposure(startRoadExposure(), {
+        now: t0,
+        accuracyM: 8,
+        roadDistanceM: s0.roadDistM,
+        roadName: s0.roadName,
+        insideSafeZone: s0.insideSafe,
+        visibilityM: s0.visM,
+        saferPark: { name: s0.park, distanceM: 90 },
+      }),
+    );
+  }
+
+  function stepRoadDemo() {
+    const sample = demoRoadFogSamples[roadDemoIdx];
+    if (!sample) {
+      setRoadDemoActive(false);
+      setRoadState(startRoadExposure());
+      return;
+    }
+    const at = roadDemoStartRef.current + sample.second * 1000;
+    setRoadState(prev =>
+      updateRoadExposure(prev, {
+        now: at,
+        accuracyM: 8,
+        roadDistanceM: sample.roadDistM,
+        roadName: sample.roadName,
+        insideSafeZone: sample.insideSafe,
+        visibilityM: sample.visM,
+        saferPark: { name: sample.park, distanceM: 120 },
+      }),
+    );
+    setRoadDemoIdx(i => i + 1);
   }
 
   function stepDemo() {
@@ -573,6 +718,78 @@ export function WalkingZone({
         </p>
       ) : null}
 
+      {(running || roadDemoActive) && (roadState.phase === 'alert' || roadState.phase === 'crossing' || roadDemoActive) ? (
+        <div
+          role={roadState.phase === 'alert' ? 'alert' : 'status'}
+          className={`space-y-2.5 rounded-2xl border-2 p-4 ${
+            roadState.phase === 'alert'
+              ? 'border-consider-border bg-consider-bg text-consider-ink'
+              : roadState.phase === 'crossing'
+                ? 'border-caution-border bg-caution-bg text-caution-ink'
+                : 'border-favourable-border bg-favourable-bg text-favourable-ink'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-bold leading-snug">
+                {roadState.phase === 'alert'
+                  ? hi
+                    ? 'आप मुख्य सड़क के पास काफ़ी देर से हैं — आसपास कोहरा है'
+                    : 'Too long on road with fog around — go to a safer place'
+                  : roadState.phase === 'crossing'
+                    ? hi
+                      ? `सड़क पार कर रहे हैं (${roadState.roadDurationSec}s) — सावधान रहें`
+                      : `Crossing / near road (${roadState.roadDurationSec}s) — stay alert`
+                    : hi
+                      ? 'सुरक्षित अंदरूनी रास्ता — सड़क से दूर'
+                      : 'Safe inner path — clear of road traffic'}
+              </p>
+              <p className="mt-1 text-base leading-relaxed">
+                {roadState.phase === 'alert'
+                  ? hi
+                    ? `कृपया मुख्य सड़क से हटकर सुरक्षित स्थान पर जाएं${roadState.saferRefugeLabel ? `: ${roadState.saferRefugeLabel}` : ' (पार्क या कॉलोनी के अंदर)'}।`
+                    : `Please step off the main road into safety${roadState.saferRefugeLabel ? ` (${roadState.saferRefugeLabel})` : ' (park or inner lane)'}.`
+                  : roadState.nearestRoadName
+                    ? `${hi ? 'पास की सड़क' : 'Nearest road'}: ${roadState.nearestRoadName} (${roadState.nearestRoadDistM ?? 0} m)`
+                    : null}
+              </p>
+            </div>
+          </div>
+
+          {roadState.phase === 'alert' ? (
+            <button
+              type="button"
+              className={secondary + ' w-full'}
+              onClick={() => void speakAlertClip('road_fog_alert')}
+            >
+              <Volume2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{hi ? 'सड़क सुरक्षा चेतावनी सुनें' : 'Hear road safety alert'}</span>
+            </button>
+          ) : null}
+
+          {roadDemoActive ? (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {roadDemoIdx < demoRoadFogSamples.length ? (
+                <button type="button" className={secondary} onClick={stepRoadDemo}>
+                  {hi ? 'अगला सड़क-कोहरा कदम' : 'Next road-in-fog step'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={secondary}
+                onClick={() => {
+                  setRoadDemoActive(false);
+                  setRoadState(startRoadExposure());
+                }}
+              >
+                {hi ? 'सड़क अभ्यास बंद करें' : 'End road practice'}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {!running ? (
         <div className="border-t border-border pt-3">
           <button
@@ -658,6 +875,13 @@ export function WalkingZone({
                     onClick={() => void start('simulation')}
                   >
                     {t.simulate}
+                  </button>
+                  <button
+                    className={secondary}
+                    type="button"
+                    onClick={startRoadDemo}
+                  >
+                    {hi ? 'सड़क + कोहरा अभ्यास' : 'Practice road-in-fog alert'}
                   </button>
                 </div>
               </form>
