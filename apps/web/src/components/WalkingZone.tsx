@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock3,
   LocateFixed,
   MapPinCheck,
   Play,
@@ -10,6 +11,11 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
+import {
+  startBenchCheck,
+  updateBenchCheck,
+  type BenchCheckState,
+} from '../../../../packages/core/src/benchCheck';
 import { startWalk, updateWalk, validZone } from '../../../../packages/core/src/geofence';
 import type { WalkZone } from '../../../../packages/core/src/geofence';
 import {
@@ -25,7 +31,11 @@ import { departureText, walkCopy } from './walkCopy';
 import { useSharedWalk } from '../hooks/useSharedWalk';
 import type { SahaaraApiClient } from '../api/client';
 import type { FamilyLink } from './FamilyPanel';
-import { resolvePackClipUrl, type ApnapanProfile } from '../utils/apnapanVoice';
+import {
+  base64AudioToObjectUrl,
+  resolvePackClipUrl,
+  type ApnapanProfile,
+} from '../utils/apnapanVoice';
 import { fetchNearbyRoadsAndParks, type NearbyRoadContext } from '../utils/osmRoads';
 import { loadWeeklyWalkCount, recordCompletedWalk } from '../utils/weatherInsights';
 
@@ -161,6 +171,8 @@ export function WalkingZone({
   const [roadDemoActive, setRoadDemoActive] = useState(false);
   const [roadDemoIdx, setRoadDemoIdx] = useState(0);
   const [roadState, setRoadState] = useState(() => startRoadExposure());
+  const [benchState, setBenchState] = useState<BenchCheckState>(() => startBenchCheck());
+  const [benchDemoActive, setBenchDemoActive] = useState(false);
   const [spoken, setSpoken] = useState(true);
   const [audioError, setAudioError] = useState(false);
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
@@ -169,6 +181,7 @@ export function WalkingZone({
   const roadDemoStartRef = useRef<number>(Date.now());
   const announced = useRef(0);
   const roadAnnounced = useRef(0);
+  const benchAnnounced = useRef(0);
   const running = Boolean(walk && walk.state.status !== 'STOPPED');
   const activeVisM = weatherFresh ? (current?.visibilityM ?? null) : null;
 
@@ -184,6 +197,17 @@ export function WalkingZone({
     (event: WalkEvent) => {
       send(event);
       update(event);
+      if (event.type === 'sample') {
+        setBenchState(prev =>
+          updateBenchCheck(prev, {
+            type: 'sample',
+            now: event.now,
+            fix: event.fix,
+          }),
+        );
+      } else if (event.type === 'tick') {
+        setBenchState(prev => updateBenchCheck(prev, { type: 'tick', now: event.now }));
+      }
       if (event.type === 'sample' && walk?.mode === 'real') {
         const fix = event.fix;
         const zoneRef = walk.zone;
@@ -196,13 +220,19 @@ export function WalkingZone({
             (fix.lat - zoneRef.lat) * 111_195,
             (fix.lon - zoneRef.lon) * 97_000,
           );
+          const insideMappedPark =
+            Boolean(nearestPark && nearestPark.distanceM <= 80) &&
+            (!nearestRoad || nearestRoad.distanceM > 15);
+          const awayFromRoadInsideZone =
+            distFromZone <= Math.max(20, zoneRef.radiusM - 25) &&
+            (!nearestRoad || nearestRoad.distanceM > 22);
           setRoadState(prev =>
             updateRoadExposure(prev, {
               now: event.now,
               accuracyM: fix.accuracyM,
               roadDistanceM: nearestRoad?.distanceM ?? null,
               roadName: nearestRoad?.name ?? null,
-              insideSafeZone: distFromZone <= Math.max(20, zoneRef.radiusM - 25),
+              insideSafeZone: insideMappedPark || awayFromRoadInsideZone,
               visibilityM: activeVisM,
               saferPark: nearestPark,
             }),
@@ -214,6 +244,10 @@ export function WalkingZone({
   );
   const finish = useCallback(() => {
     updateLive({ type: 'stop', now: Date.now() });
+    setRoadDemoActive(false);
+    setBenchDemoActive(false);
+    setRoadState(startRoadExposure());
+    setBenchState(startBenchCheck());
     setWeeklyWalks(recordCompletedWalk());
     setReturnedSafely(true);
   }, [updateLive]);
@@ -230,27 +264,61 @@ export function WalkingZone({
       const now = Date.now();
       setElapsedMs(now - startedAt);
       update({ type: 'tick', now });
+      setBenchState(prev => updateBenchCheck(prev, { type: 'tick', now }));
       if (now - startedAt >= 2 * 60 * 60_000) void end();
     }, 1000);
     return () => window.clearInterval(timer);
   }, [running, walk?.mode, walk?.state.startedAt, update, end]);
 
   const speakAlertClip = useCallback(
-    async (clipKey: 'zone_exit' | 'road_fog_alert') => {
+    async (clipKey: 'zone_exit' | 'road_fog_alert' | 'road_walk_alert' | 'bench_check') => {
+      const fallbackMessage =
+        clipKey === 'bench_check'
+          ? hi
+            ? 'आप एक ही जगह पर काफ़ी देर से रुके हैं — क्या आप बेंच पर आराम कर रहे हैं? अगर सब ठीक है तो ठीक हूँ दबाएँ।'
+            : 'Still on a bench? You have been in one spot for a while — tap I am okay if you are resting.'
+          : clipKey === 'road_walk_alert'
+            ? hi
+              ? 'आप मुख्य सड़क के किनारे चल रहे हैं — कृपया सुरक्षित पार्क या फुटपाथ पर आ जाएं।'
+              : 'You have been walking along a main road — please move into a safer park or inner path.'
+            : clipKey === 'road_fog_alert'
+              ? hi
+                ? 'कोहरा ज़्यादा है और आप सड़क के पास काफ़ी देर से चल रहे हैं — कृपया किसी सुरक्षित पार्क या अंदरूनी रास्ते पर आ जाएं।'
+                : 'There is fog around and you are near the road — please move into a safer park or colony lane.'
+              : departureText[language];
+
       if (apnapan?.elevenLabsVoiceId) {
         try {
-          const url = await resolvePackClipUrl(
-            client,
-            apnapan.elevenLabsVoiceId,
-            language,
-            clipKey,
-            apnapan.speakerName,
-          );
+          let url: string | null = null;
+          if (clipKey === 'zone_exit' || clipKey === 'road_fog_alert') {
+            url = await resolvePackClipUrl(
+              client,
+              apnapan.elevenLabsVoiceId,
+              language,
+              clipKey,
+              apnapan.speakerName,
+            );
+          } else if (client) {
+            const name = apnapan.speakerName.trim();
+            const customLine = name
+              ? hi
+                ? `नमस्ते, मैं ${name} बोल रहा हूँ। ${fallbackMessage}`
+                : `This is ${name}. ${fallbackMessage}`
+              : fallbackMessage;
+            const res = await client.speakApnapan(
+              apnapan.elevenLabsVoiceId,
+              customLine.slice(0, 195),
+              language,
+            );
+            url = res.audioUrl ?? base64AudioToObjectUrl(res.audioBase64 ?? '', res.contentType);
+          }
           if (url) {
             cloneAlertAudioRef.current?.pause();
             const audio = new Audio(url);
             cloneAlertAudioRef.current = audio;
-            audio.onended = () => URL.revokeObjectURL(url);
+            audio.onended = () => {
+              if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+            };
             setAudioError(false);
             await audio.play();
             return;
@@ -261,12 +329,6 @@ export function WalkingZone({
       }
 
       const speech = window.speechSynthesis;
-      const fallbackMessage =
-        clipKey === 'road_fog_alert'
-          ? hi
-            ? 'कोहरा ज़्यादा है और आप सड़क के पास काफ़ी देर से चल रहे हैं — कृपया किसी सुरक्षित पार्क या अंदरूनी रास्ते पर आ जाएं।'
-            : 'There is fog around and you are near the road — please move into a safer park or colony lane.'
-          : departureText[language];
       const voice = speech
         ?.getVoices()
         .find(v => v.lang.toLowerCase().split('-')[0] === language && v.localService);
@@ -309,8 +371,18 @@ export function WalkingZone({
   useEffect(() => {
     if (roadState.roadAlerts <= roadAnnounced.current) return;
     roadAnnounced.current = roadState.roadAlerts;
-    if (spoken) void speakAlertClip('road_fog_alert');
-  }, [roadState.roadAlerts, spoken, speakAlertClip]);
+    if (spoken) {
+      void speakAlertClip(
+        roadState.reason === 'prolonged_road' ? 'road_walk_alert' : 'road_fog_alert',
+      );
+    }
+  }, [roadState.roadAlerts, roadState.reason, spoken, speakAlertClip]);
+
+  useEffect(() => {
+    if (benchState.benchPrompts <= benchAnnounced.current) return;
+    benchAnnounced.current = benchState.benchPrompts;
+    if (spoken) void speakAlertClip('bench_check');
+  }, [benchState.benchPrompts, spoken, speakAlertClip]);
 
   useEffect(() => {
     function silence() {
@@ -395,8 +467,11 @@ export function WalkingZone({
     setLinkId('');
     announced.current = 0;
     roadAnnounced.current = 0;
+    benchAnnounced.current = 0;
     setRoadDemoActive(false);
+    setBenchDemoActive(false);
     setRoadState(startRoadExposure());
+    setBenchState(startBenchCheck());
     window.speechSynthesis?.getVoices();
     setFormNotice(null);
     setAudioError(false);
@@ -404,6 +479,67 @@ export function WalkingZone({
     setElapsedMs(0);
     setDemoIndex(0);
     setWalk({ zone: activeZone, mode, state: startWalk(Date.now()) });
+  }
+
+  function simulateBenchRestPrompt() {
+    benchAnnounced.current = 0;
+    setBenchDemoActive(true);
+    const t0 = Date.now() - 8 * 60_000;
+    const fix = { lat: zone?.lat ?? demoZone.lat, lon: zone?.lon ?? demoZone.lon, accuracyM: 8 };
+    const seeded = updateBenchCheck(startBenchCheck(), { type: 'sample', now: t0, fix });
+    setBenchState(updateBenchCheck(seeded, { type: 'tick', now: Date.now() + 5_000 }));
+  }
+
+  function simulateBenchTimeoutNudge() {
+    setBenchDemoActive(true);
+    setBenchState(prev => {
+      const t = prev.promptedAt ?? Date.now();
+      return updateBenchCheck(prev, { type: 'tick', now: t + 2 * 60_000 + 1_000 });
+    });
+  }
+
+  function ackBenchOkay() {
+    setBenchState(prev => updateBenchCheck(prev, { type: 'ack_ok', now: Date.now() }));
+    setBenchDemoActive(false);
+  }
+
+  function simulateRoadWalkAlertNow() {
+    roadAnnounced.current = 0;
+    setRoadDemoActive(true);
+    setRoadDemoIdx(4);
+    const now = Date.now();
+    const t0 = now - 55_000;
+    roadDemoStartRef.current = t0;
+    const vis = activeVisM ?? 320;
+    const s1 = updateRoadExposure(startRoadExposure(), {
+      now: t0,
+      accuracyM: 8,
+      roadDistanceM: 5,
+      roadName: 'Main Ring Road',
+      insideSafeZone: false,
+      visibilityM: vis,
+      saferPark: { name: 'Lodhi Gardens (~120 m)', distanceM: 120 },
+    });
+    const s2 = updateRoadExposure(s1, {
+      now: t0 + 25_000,
+      accuracyM: 8,
+      roadDistanceM: 5,
+      roadName: 'Main Ring Road',
+      insideSafeZone: false,
+      visibilityM: vis,
+      saferPark: { name: 'Lodhi Gardens (~120 m)', distanceM: 120 },
+    });
+    setRoadState(
+      updateRoadExposure(s2, {
+        now,
+        accuracyM: 8,
+        roadDistanceM: 4,
+        roadName: 'Main Ring Road',
+        insideSafeZone: false,
+        visibilityM: vis,
+        saferPark: { name: 'Lodhi Gardens (~120 m)', distanceM: 120 },
+      }),
+    );
   }
 
   function startRoadDemo() {
@@ -677,18 +813,93 @@ export function WalkingZone({
           ) : null}
 
           {running ? (
+            <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-surface p-3 text-ink sm:grid-cols-2">
+              <div className="space-y-0.5">
+                <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
+                  {hi ? 'सड़क सुरक्षा निगरानी' : 'Road watch'}
+                </p>
+                <p className="text-sm font-bold">
+                  {roadState.phase === 'alert'
+                    ? hi
+                      ? `चेतावनी: ${roadState.nearestRoadName ?? 'मुख्य सड़क'} के पास`
+                      : `Alert: on ${roadState.nearestRoadName ?? 'main road'}`
+                    : roadState.phase === 'crossing'
+                      ? hi
+                        ? `सड़क के पास (${roadState.roadDurationSec}s)`
+                        : `Near road (${roadState.roadDurationSec}s)`
+                      : roadState.nearestRoadName
+                        ? hi
+                          ? `सुरक्षित (${roadState.nearestRoadName} से ${roadState.nearestRoadDistM ?? 0} मी)`
+                          : `Clear (${roadState.nearestRoadDistM ?? 0} m from ${roadState.nearestRoadName})`
+                        : hi
+                          ? 'मुख्य सड़कों से दूर · निगरानी चालू'
+                          : 'Clear of main roads · watching'}
+                </p>
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-xs font-bold uppercase tracking-wide text-ink-muted">
+                  {hi ? 'बेंच / विश्राम जाँच' : 'Bench rest check'}
+                </p>
+                <p className="text-sm font-bold">
+                  {benchState.phase === 'prompting'
+                    ? hi
+                      ? 'जाँच: क्या आप बेंच पर हैं?'
+                      : 'Prompting: Still on a bench?'
+                    : benchState.phase === 'family_nudge'
+                      ? hi
+                        ? 'कोई उत्तर नहीं · परिवार को सूचना'
+                        : 'Unanswered rest check'
+                      : benchState.phase === 'resting'
+                        ? hi
+                          ? 'बेंच विश्राम पुष्टि (ठीक हैं)'
+                          : 'Resting confirmed (okay)'
+                        : benchState.stationarySec >= 60
+                          ? hi
+                            ? `एक जगह रुके: ${Math.floor(benchState.stationarySec / 60)} मिनट`
+                            : `Paused in spot: ${Math.floor(benchState.stationarySec / 60)} min`
+                          : hi
+                            ? 'नियमित चल रहे हैं'
+                            : 'Walking steadily'}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {running ? (
             <div className="flex flex-col gap-2.5 pt-1">
               {walk.mode === 'simulation' && demoIndex < demoSamples.length ? (
                 <button className={secondary + ' w-full'} type="button" onClick={stepDemo}>
                   {t.next}
                 </button>
               ) : null}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  className={secondary}
+                  onClick={simulateRoadWalkAlertNow}
+                >
+                  {hi ? 'सड़क चेतावनी टेस्ट करें' : 'Test road walk alert'}
+                </button>
+                <button
+                  type="button"
+                  className={secondary}
+                  onClick={simulateBenchRestPrompt}
+                >
+                  {hi ? '"बेंच पर रुके?" टेस्ट करें' : 'Test "Still on bench?"'}
+                </button>
+              </div>
               <button
                 className={primary}
                 type="button"
                 onClick={
                   walk.mode === 'simulation'
-                    ? () => update({ type: 'stop', now: walk.state.startedAt + elapsedMs })
+                    ? () => {
+                        update({ type: 'stop', now: walk.state.startedAt + elapsedMs });
+                        setRoadDemoActive(false);
+                        setBenchDemoActive(false);
+                        setRoadState(startRoadExposure());
+                        setBenchState(startBenchCheck());
+                      }
                     : finish
                 }
               >
@@ -718,6 +929,77 @@ export function WalkingZone({
         </p>
       ) : null}
 
+      {benchState.phase !== 'moving' ? (
+        <div
+          role={benchState.phase === 'family_nudge' || benchState.phase === 'prompting' ? 'alert' : 'status'}
+          className={`space-y-2.5 rounded-2xl border-2 p-4 ${
+            benchState.phase === 'family_nudge'
+              ? 'border-consider-border bg-consider-bg text-consider-ink'
+              : benchState.phase === 'prompting'
+                ? 'border-caution-border bg-caution-bg text-caution-ink'
+                : 'border-favourable-border bg-favourable-bg text-favourable-ink'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <Clock3 className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-bold leading-snug">
+                {benchState.phase === 'prompting'
+                  ? hi
+                    ? 'क्या आप अभी भी बेंच पर आराम कर रहे हैं?'
+                    : 'Still on a bench?'
+                  : benchState.phase === 'family_nudge'
+                    ? hi
+                      ? 'विश्राम जाँच का उत्तर नहीं मिला'
+                      : 'Unanswered bench rest check'
+                    : hi
+                      ? 'बेंच विश्राम पुष्टि हो गई — 10 मिनट तक कोई अलर्ट नहीं'
+                      : 'Resting on bench confirmed — alerts paused for 10 min'}
+              </p>
+              <p className="mt-1 text-base leading-relaxed">
+                {benchState.phase === 'prompting'
+                  ? hi
+                    ? `आप लगभग ${Math.max(1, Math.round(benchState.stationarySec / 60))} मिनट से एक ही जगह रुके हैं। अगर आप आराम से बैठे हैं तो नीचे बटन दबाएं।`
+                    : `You have stayed in one spot for about ${Math.max(1, Math.round(benchState.stationarySec / 60))} minutes. Tap below if you are resting comfortably.`
+                  : benchState.phase === 'family_nudge'
+                    ? hi
+                      ? '2 मिनट से उत्तर नहीं मिला — साझा परिवार स्क्रीन पर शांत सूचना भेजी गई है। ठीक हैं तो नीचे दबाएं।'
+                      : 'No reply after 2 minutes. Paired family sharing shows a calm nudge (call home if needed).'
+                    : hi
+                      ? 'जैसे ही आप दोबारा चलना शुरू करेंगे, निगरानी अपने आप फिर चालू हो जाएगी।'
+                      : 'Walking watch will resume automatically as soon as you start walking again.'}
+              </p>
+            </div>
+          </div>
+
+          {benchState.phase === 'prompting' || benchState.phase === 'family_nudge' ? (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={primary} onClick={ackBenchOkay}>
+                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>{hi ? 'मैं ठीक हूँ, बस आराम कर रहा हूँ' : 'I’m okay, just resting'}</span>
+              </button>
+              <button
+                type="button"
+                className={secondary + ' flex-1'}
+                onClick={() => void speakAlertClip('bench_check')}
+              >
+                <Volume2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>{hi ? 'आवाज़ में जाँच सुनें' : 'Hear check-in voice'}</span>
+              </button>
+              {benchDemoActive && benchState.phase === 'prompting' ? (
+                <button
+                  type="button"
+                  className={secondary}
+                  onClick={simulateBenchTimeoutNudge}
+                >
+                  {hi ? '2 मिनट बिना उत्तर दिखाएँ' : 'Simulate no reply (2m)'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {(running || roadDemoActive) && (roadState.phase === 'alert' || roadState.phase === 'crossing' || roadDemoActive) ? (
         <div
           role={roadState.phase === 'alert' ? 'alert' : 'status'}
@@ -734,12 +1016,16 @@ export function WalkingZone({
             <div className="min-w-0 flex-1">
               <p className="text-lg font-bold leading-snug">
                 {roadState.phase === 'alert'
-                  ? hi
-                    ? 'आप मुख्य सड़क के पास काफ़ी देर से हैं — आसपास कोहरा है'
-                    : 'Too long on road with fog around — go to a safer place'
+                  ? roadState.reason === 'prolonged_road'
+                    ? hi
+                      ? 'आप मुख्य सड़क के किनारे चल रहे हैं — सुरक्षित रास्ते पर जाएं'
+                      : 'Walking along a main road — move to a safer park path'
+                    : hi
+                      ? 'आप मुख्य सड़क के पास काफ़ी देर से हैं — आसपास कोहरा है'
+                      : 'Too long on road with fog around — go to a safer place'
                   : roadState.phase === 'crossing'
                     ? hi
-                      ? `सड़क पार कर रहे हैं (${roadState.roadDurationSec}s) — सावधान रहें`
+                      ? `सड़क के पास हैं (${roadState.roadDurationSec}s) — सावधान रहें`
                       : `Crossing / near road (${roadState.roadDurationSec}s) — stay alert`
                     : hi
                       ? 'सुरक्षित अंदरूनी रास्ता — सड़क से दूर'
@@ -761,7 +1047,11 @@ export function WalkingZone({
             <button
               type="button"
               className={secondary + ' w-full'}
-              onClick={() => void speakAlertClip('road_fog_alert')}
+              onClick={() =>
+                void speakAlertClip(
+                  roadState.reason === 'prolonged_road' ? 'road_walk_alert' : 'road_fog_alert',
+                )
+              }
             >
               <Volume2 className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>{hi ? 'सड़क सुरक्षा चेतावनी सुनें' : 'Hear road safety alert'}</span>
@@ -882,6 +1172,13 @@ export function WalkingZone({
                     onClick={startRoadDemo}
                   >
                     {hi ? 'सड़क + कोहरा अभ्यास' : 'Practice road-in-fog alert'}
+                  </button>
+                  <button
+                    className={secondary}
+                    type="button"
+                    onClick={simulateBenchRestPrompt}
+                  >
+                    {hi ? '"बेंच पर रुके?" अभ्यास' : 'Practice bench rest check'}
                   </button>
                 </div>
               </form>

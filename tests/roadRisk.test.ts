@@ -117,3 +117,41 @@ test('road exposure tolerates brief crossings in fog and alerts after sustained 
   assert.equal(state.phase, 'clear');
   assert.equal(state.roadDurationSec, 0);
 });
+
+test('road exposure also warns on sustained walking along main road even in clear visibility', () => {
+  const t0 = 1_700_000_000_000;
+  let state = updateRoadExposure(startRoadExposure(), {
+    now: t0,
+    accuracyM: 8,
+    roadDistanceM: 5,
+    roadName: 'Mathura Road',
+    insideSafeZone: false,
+    visibilityM: 4500,
+    saferPark: { name: 'Sundar Nursery', distanceM: 150 },
+  });
+  assert.equal(state.phase, 'crossing');
+
+  state = updateRoadExposure(state, {
+    now: t0 + 25_000,
+    accuracyM: 8,
+    roadDistanceM: 4,
+    roadName: 'Mathura Road',
+    insideSafeZone: false,
+    visibilityM: 4500,
+    saferPark: { name: 'Sundar Nursery', distanceM: 150 },
+  });
+  assert.equal(state.phase, 'crossing');
+
+  state = updateRoadExposure(state, {
+    now: t0 + 50_000,
+    accuracyM: 8,
+    roadDistanceM: 4,
+    roadName: 'Mathura Road',
+    insideSafeZone: false,
+    visibilityM: 4500,
+    saferPark: { name: 'Sundar Nursery', distanceM: 150 },
+  });
+  assert.equal(state.phase, 'alert');
+  assert.equal(state.reason, 'prolonged_road');
+  assert.equal(state.roadAlerts, 1);
+});

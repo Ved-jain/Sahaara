@@ -23,7 +23,7 @@ export type RoadExposureState = {
   nearestRoadDistM: number | null;
   saferRefugeLabel: string | null;
   saferRefugeDistM: number | null;
-  reason: 'fog_and_road' | 'brief_crossing' | 'clear_visibility' | 'inaccurate' | null;
+  reason: 'fog_and_road' | 'prolonged_road' | 'brief_crossing' | 'clear_visibility' | 'inaccurate' | null;
 };
 
 export const ROAD_PROXIMITY_M = 18;
@@ -167,21 +167,6 @@ export function updateRoadExposure(
     };
   }
 
-  if (!fogActive) {
-    return {
-      ...state,
-      phase: 'clear',
-      startedRoadAt: null,
-      roadDurationSec: 0,
-      lastSampleAt: now,
-      nearestRoadName: roadName,
-      nearestRoadDistM: roadDistanceM,
-      saferRefugeLabel: saferPark?.name ?? null,
-      saferRefugeDistM: saferPark?.distanceM ?? null,
-      reason: 'clear_visibility',
-    };
-  }
-
   // Gap > 30s restarts road streak conservatively so brief disconnected hops don't aggregate falsely.
   const gapReset = state.lastSampleAt !== null && now - state.lastSampleAt > 30_000;
   const startedAt = gapReset || state.startedRoadAt === null ? now : state.startedRoadAt;
@@ -216,6 +201,6 @@ export function updateRoadExposure(
     nearestRoadDistM: roadDistanceM,
     saferRefugeLabel: saferPark?.name ?? null,
     saferRefugeDistM: saferPark?.distanceM ?? null,
-    reason: 'fog_and_road',
+    reason: fogActive ? 'fog_and_road' : 'prolonged_road',
   };
 }

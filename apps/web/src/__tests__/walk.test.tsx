@@ -197,3 +197,54 @@ test('road-in-fog practice simulation alerts after sustained road exposure in fo
   expect(screen.getByText(/Lodhi Gardens/i)).toBeInTheDocument();
   expect(speak).toHaveBeenCalledTimes(1);
 });
+
+test('bench rest check prompts, supports no-reply nudge, and confirms resting okay', () => {
+  const voice = { lang: 'en-IN', localService: true } as SpeechSynthesisVoice;
+  class Utterance {
+    voice?: SpeechSynthesisVoice;
+    lang = '';
+    rate = 1;
+    onerror: ((event: SpeechSynthesisErrorEvent) => void) | null = null;
+    onend: (() => void) | null = null;
+    constructor(public text: string) {}
+  }
+  const speak = vi.fn();
+  vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
+  vi.stubGlobal('speechSynthesis', { getVoices: () => [voice], speak, cancel: vi.fn() });
+
+  render(<WalkingZone language="en" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manual coordinates & practice walk' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Practice bench rest check' }));
+
+  expect(screen.getByText('Still on a bench?')).toBeInTheDocument();
+  expect(speak).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Simulate no reply (2m)' }));
+  expect(screen.getByText('Unanswered bench rest check')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'I’m okay, just resting' }));
+  expect(screen.getByText(/Resting on bench confirmed/i)).toBeInTheDocument();
+});
+
+test('live walk displays road watch, bench watch, and immediate road alert button', async () => {
+  localStorage.clear();
+  vi.stubGlobal('isSecureContext', true);
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: { watchPosition: vi.fn(() => 1), clearWatch: vi.fn() },
+  });
+  render(<WalkingZone language="en" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manual coordinates & practice walk' }));
+  fireEvent.change(screen.getByLabelText('Zone latitude'), { target: { value: '28.6' } });
+  fireEvent.change(screen.getByLabelText('Zone longitude'), { target: { value: '77.2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Start live walk' }));
+  });
+  expect(screen.getByText('Road watch')).toBeInTheDocument();
+  expect(screen.getByText('Bench rest check')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Test road walk alert' }));
+  expect(screen.getByText(/Too long on road with fog around/i)).toBeInTheDocument();
+});
