@@ -119,6 +119,7 @@ export function concatWavBuffers(buffers: Uint8Array[]): Buffer {
 
 const DEFAULT_CHATTERBOX_URL = 'https://resembleai-chatterbox-multilingual-tts.hf.space';
 const REFERENCE_PREFIX = 'voice/apnapan/ref/';
+const PACK_PREFIX = 'packs/apnapan/';
 const TTS_CACHE_PREFIX = 'voice/apnapan/tts/';
 
 interface StoredVoiceMeta {
@@ -286,7 +287,7 @@ export function apnapanVoiceService(options: {
       } else {
         hfPath = await uploadReferenceToSpace(input.audioBytes, input.contentType, input.filename);
       }
-      await blobStore.put(`${REFERENCE_PREFIX}${voiceId}.audio`, input.audioBytes, input.contentType || 'audio/wav');
+      await blobStore.put(`${PACK_PREFIX}${voiceId}/ref.audio`, input.audioBytes, input.contentType || 'audio/wav');
       refCache.set(voiceId, {
         bytes: input.audioBytes,
         contentType: input.contentType || 'audio/wav',
@@ -300,7 +301,12 @@ export function apnapanVoiceService(options: {
         return elevenLabs.synthesizeSpeech(input);
       }
 
-      const ttsCacheKey = `${TTS_CACHE_PREFIX}${createHash('sha256').update(JSON.stringify(['cb-v1', input.voiceId, input.language, input.text])).digest('hex')}.wav`;
+      const safePackKey = input.packClipKey && /^[a-z0-9_]{2,40}$/.test(input.packClipKey)
+        ? input.packClipKey
+        : null;
+      const ttsCacheKey = safePackKey
+        ? `${PACK_PREFIX}${input.voiceId}/${input.language}/${safePackKey}.wav`
+        : `${TTS_CACHE_PREFIX}${createHash('sha256').update(JSON.stringify(['cb-v1', input.voiceId, input.language, input.text])).digest('hex')}.wav`;
       const cached = await blobStore.get(ttsCacheKey);
       if (cached && cached.byteLength > 0) {
         return toPlaybackResult(ttsCacheKey, cached);
@@ -311,7 +317,9 @@ export function apnapanVoiceService(options: {
         pending = (async () => {
           let meta = refCache.get(input.voiceId);
           if (!meta) {
-            const storedBytes = await blobStore.get(`${REFERENCE_PREFIX}${input.voiceId}.audio`);
+            const storedBytes =
+              (await blobStore.get(`${PACK_PREFIX}${input.voiceId}/ref.audio`)) ??
+              (await blobStore.get(`${REFERENCE_PREFIX}${input.voiceId}.audio`));
             if (!storedBytes?.byteLength) {
               throw new HttpError(404, 'VOICE_NOT_FOUND', 'Custom voice sample expired or not found. Re-record your voice in Family or Settings.');
             }

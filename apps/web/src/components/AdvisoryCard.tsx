@@ -26,7 +26,9 @@ import {
   base64AudioToObjectUrl,
   type ApnapanProfile,
   type ElderPrecaution,
+  type VoicePackClipKey,
 } from '../utils/apnapanVoice';
+import { loadPackClip } from '../utils/voicePackStore';
 import { WeatherPhotoHero } from './WeatherPhotoHero';
 
 interface AdvisoryCardProps {
@@ -305,6 +307,54 @@ export function AdvisoryCard({
     return false;
   }
 
+  async function trySavedVoicePackSequence(): Promise<boolean> {
+    if (!apnapan?.elevenLabsVoiceId) return false;
+    const keys: VoicePackClipKey[] = [`advisory_${advisory.status}`];
+    for (const p of precautions) {
+      if (p.kind === 'jacket') keys.push('cue_jacket');
+      else if (p.kind === 'mask') keys.push('cue_mask');
+      else if (p.kind === 'locality') keys.push('cue_fog_park');
+    }
+    const blobs: Blob[] = [];
+    for (const key of keys) {
+      const b = await loadPackClip(apnapan.elevenLabsVoiceId, language, key);
+      if (b) blobs.push(b);
+    }
+    if (blobs.length === 0) return false;
+
+    const sessionId = playbackSessionRef.current;
+    for (let i = 0; i < blobs.length; i++) {
+      if (playbackSessionRef.current !== sessionId) return true;
+      const url = URL.createObjectURL(blobs[i]!);
+      clonedUrlRef.current = url;
+      clonedUrlExpiresAtRef.current = Infinity;
+      const audio = audioRef.current;
+      if (!audio) return false;
+      setPlaybackError(null);
+      setSpeechNotice('apnapan');
+      audio.src = url;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
+            audio.removeEventListener('ended', onDone);
+            audio.removeEventListener('error', onErr);
+          };
+          const onDone = () => { cleanup(); resolve(); };
+          const onErr = () => { cleanup(); reject(new Error('pack playback error')); };
+          audio.addEventListener('ended', onDone, { once: true });
+          audio.addEventListener('error', onErr, { once: true });
+          setPlaybackState('playing');
+          audio.play().catch(err => { cleanup(); reject(err); });
+        });
+      } catch {
+        setPlaybackState('idle');
+        return false;
+      }
+    }
+    if (playbackSessionRef.current === sessionId) setPlaybackState('ended');
+    return true;
+  }
+
   async function handlePlayToggle() {
     const audio = audioRef.current;
 
@@ -373,6 +423,7 @@ export function AdvisoryCard({
       } catch (err) {
         if (playbackSessionRef.current !== sessionId) return;
         setSynthesizingAi(false);
+        if (await trySavedVoicePackSequence()) return;
         if (await playStandardFallback(true)) return;
         setPlaybackError(err instanceof Error ? err.message : t.voicePlaybackFailed);
         return;

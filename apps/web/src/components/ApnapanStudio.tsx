@@ -14,13 +14,18 @@ import type { ApnapanStatusResponse, ApnapanVoiceOption, Language } from '../api
 import {
   base64AudioToObjectUrl,
   blobToDataUrl,
+  buildPermanentVoicePack,
   clearApnapanProfile,
   loadApnapanProfile,
   prepareVoiceSampleForCloning,
+  resolvePackClipUrl,
   saveApnapanProfile,
+  VOICE_PACK_CLIP_DEFS,
   type ApnapanProfile,
   type RelationKey,
+  type VoicePackClipKey,
 } from '../utils/apnapanVoice';
+import { clearVoicePackCache, listPackClipKeys } from '../utils/voicePackStore';
 
 interface ApnapanStudioProps {
   language: Language;
@@ -77,6 +82,10 @@ export function ApnapanStudio({
   const [cloning, setCloning] = useState(false);
   const busyCloning = preparing || cloning;
   const [testingClone, setTestingClone] = useState(false);
+  const [packProgress, setPackProgress] = useState<{ done: number; total: number } | null>(null);
+  const [cachedPackCount, setCachedPackCount] = useState(() =>
+    (profile?.packReadyKeys ?? []).filter(k => k.startsWith(`${language}:`)).length,
+  );
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -141,6 +150,12 @@ export function ApnapanStudio({
       claimPlaceholder: '6-अक्षर कोड (जैसे A1B2C3)',
       claimBtn: 'कोड से आवाज़ जोड़ें',
       claimInvalid: 'कृपया 6 अक्षर/अंक का सही कोड लिखें।',
+      packHeading: 'स्थायी वॉइस पैक (हमेशा के लिए सेव)',
+      packDesc: (count: number, total: number) =>
+        `${count} / ${total} सुरक्षा और मौसम ऑडियो क्लिप स्थायी रूप से सेव हैं — हर चेतावनी इसी आवाज़ में बोलेगी।`,
+      buildPackBtn: 'पूरा 9-क्लिप वॉइस पैक स्थायी सेव करें',
+      buildingPackBtn: (done: number, total: number) => `वॉइस पैक सेव हो रहा है… (${done}/${total})`,
+      packReadyMsg: 'पूरा 9-क्लिप वॉइस पैक स्थायी रूप से सेव हो गया — अब हर अलर्ट इसी आवाज़ में चलेगा।',
       changeInSettingsBtn: 'सेटिंग्स में आवाज़ बदलें',
     }
     : {
@@ -198,12 +213,31 @@ export function ApnapanStudio({
       claimPlaceholder: '6-char code (e.g. A1B2C3)',
       claimBtn: 'Connect family voice',
       claimInvalid: 'Enter the 6-character letters/digits voice code.',
+      packHeading: 'Permanent Voice Pack (Stored Like a Game Pack)',
+      packDesc: (count: number, total: number) =>
+        `${count} / ${total} alert & weather clips stored permanently — plays in this voice everywhere.`,
+      buildPackBtn: 'Save full 9-clip permanent voice pack',
+      buildingPackBtn: (done: number, total: number) => `Saving voice pack… (${done}/${total})`,
+      packReadyMsg: 'All 9 clips saved permanently — morning guidance, road+fog, and park alerts use this voice.',
       changeInSettingsBtn: 'Change audio in Settings',
     };
 
   useEffect(() => {
     setProfile(loadApnapanProfile());
   }, [language]);
+
+  useEffect(() => {
+    if (!voiceId) {
+      setCachedPackCount(0);
+      return;
+    }
+    void listPackClipKeys(voiceId, language).then(keys => {
+      const storedCount = (profile?.packReadyKeys ?? []).filter(k =>
+        k.startsWith(`${language}:`),
+      ).length;
+      setCachedPackCount(Math.max(keys.length, storedCount));
+    });
+  }, [voiceId, language, profile?.packReadyKeys]);
 
   useEffect(() => {
     if (!client) {
@@ -352,6 +386,7 @@ export function ApnapanStudio({
       setVoiceId(status.sharedVoice.voiceId);
       setVoiceKind('cloned');
       setShareCode(normalized);
+      const packKeys = status.sharedVoice.packClips ?? [];
       commitProfile({
         relationKey,
         speakerName: status.sharedVoice.speakerName,
@@ -359,6 +394,7 @@ export function ApnapanStudio({
         elevenLabsVoiceId: status.sharedVoice.voiceId,
         voiceKind: 'cloned',
         shareCode: normalized,
+        packReadyKeys: packKeys,
         updatedAt: new Date().toISOString(),
       });
       setClaimInput('');
@@ -446,6 +482,7 @@ export function ApnapanStudio({
       elevenLabsVoiceId: resolvedVoiceId,
       voiceKind: resolvedKind,
       shareCode: shareCode ?? profile?.shareCode ?? null,
+      packReadyKeys: profile?.packReadyKeys ?? [],
       updatedAt: new Date().toISOString(),
     };
     setVoiceId(resolvedVoiceId);
@@ -461,15 +498,67 @@ export function ApnapanStudio({
   }
 
   function handleClear() {
+    const oldId = voiceId ?? profile?.elevenLabsVoiceId ?? undefined;
     setSpeakerName('');
     setGreetingDataUrl(null);
     setVoiceId(null);
     setVoiceKind(null);
     setShareCode(null);
+    setCachedPackCount(0);
     lastBlobRef.current = null;
+    void clearVoicePackCache(oldId);
     commitProfile(null);
     setStatusNote(copy.clearedMsg);
     setErrorNote(null);
+  }
+
+  async function handleBuildVoicePack() {
+    if (!client || !voiceId) return;
+    setErrorNote(null);
+    setPackProgress({ done: 0, total: VOICE_PACK_CLIP_DEFS.length });
+    try {
+      const name = speakerName.trim() || RELATION_OPTIONS[relationKey][language];
+      const built = await buildPermanentVoicePack(client, voiceId, language, name, (done, total) => {
+        setPackProgress({ done, total });
+      });
+      const mergedKeys = Array.from(new Set([...(profile?.packReadyKeys ?? []), ...built]));
+      setCachedPackCount(built.length);
+      commitProfile({
+        relationKey,
+        speakerName: speakerName.trim(),
+        greetingDataUrl,
+        elevenLabsVoiceId: voiceId,
+        voiceKind: voiceKind ?? 'cloned',
+        shareCode: shareCode ?? profile?.shareCode ?? null,
+        packReadyKeys: mergedKeys,
+        updatedAt: new Date().toISOString(),
+      });
+      setStatusNote(copy.packReadyMsg);
+    } catch (err) {
+      setErrorNote(err instanceof Error ? err.message : copy.micDenied);
+    } finally {
+      setPackProgress(null);
+    }
+  }
+
+  async function handlePreviewPackClip(clipKey: VoicePackClipKey) {
+    if (!voiceId) return;
+    setTestingClone(true);
+    setErrorNote(null);
+    try {
+      const name = speakerName.trim() || RELATION_OPTIONS[relationKey][language];
+      const url = await resolvePackClipUrl(client, voiceId, language, clipKey, name);
+      if (!url) return;
+      previewAudioRef.current?.pause();
+      const audio = new Audio(url);
+      previewAudioRef.current = audio;
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+    } catch (err) {
+      setErrorNote(err instanceof Error ? err.message : copy.micDenied);
+    } finally {
+      setTestingClone(false);
+    }
   }
 
   function playSample() {
@@ -567,8 +656,26 @@ export function ApnapanStudio({
                 <span className="font-mono tracking-wider">{profile.shareCode}</span>
               </p>
             ) : null}
+            {profile.elevenLabsVoiceId ? (
+              <p className="mt-2 text-xs font-semibold text-ink-muted">
+                {copy.packDesc(cachedPackCount, VOICE_PACK_CLIP_DEFS.length)}
+              </p>
+            ) : null}
           </div>
         </div>
+
+        {profile.elevenLabsVoiceId && client && cachedPackCount < VOICE_PACK_CLIP_DEFS.length ? (
+          <button
+            type="button"
+            disabled={packProgress !== null}
+            onClick={() => void handleBuildVoicePack()}
+            className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-black px-4 text-sm font-bold text-white hover:bg-brand-hover disabled:opacity-60"
+          >
+            {packProgress
+              ? copy.buildingPackBtn(packProgress.done, packProgress.total)
+              : copy.buildPackBtn}
+          </button>
+        ) : null}
 
         {onOpenSettings ? (
           <button
@@ -804,6 +911,42 @@ export function ApnapanStudio({
         <p className="rounded-xl bg-surface-subtle px-3.5 py-2.5 text-sm font-bold text-ink">
           {copy.shareCodeLabel}: <span className="font-mono tracking-wider">{shareCode}</span>
         </p>
+      ) : null}
+
+      {voiceId && client ? (
+        <div className="space-y-2.5 rounded-xl border border-border bg-canvas p-3.5">
+          <p className="text-sm font-bold text-ink">{copy.packHeading}</p>
+          <p className="text-xs leading-relaxed text-ink-muted">
+            {copy.packDesc(cachedPackCount, VOICE_PACK_CLIP_DEFS.length)}
+          </p>
+          <button
+            type="button"
+            disabled={packProgress !== null || busyCloning}
+            onClick={() => void handleBuildVoicePack()}
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-black px-4 text-sm font-bold text-white hover:bg-brand-hover disabled:opacity-60"
+          >
+            {packProgress
+              ? copy.buildingPackBtn(packProgress.done, packProgress.total)
+              : copy.buildPackBtn}
+          </button>
+          <div className="flex flex-wrap gap-2">
+            {(['advisory_consider_later', 'road_fog_alert', 'zone_exit'] as const).map(clipKey => {
+              const def = VOICE_PACK_CLIP_DEFS.find(c => c.key === clipKey)!;
+              return (
+                <button
+                  key={clipKey}
+                  type="button"
+                  disabled={testingClone || packProgress !== null}
+                  onClick={() => void handlePreviewPackClip(clipKey)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-surface-subtle px-3 text-xs font-bold text-ink hover:bg-[#E5E5E5] disabled:opacity-50"
+                >
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{hi ? def.labelHi : def.labelEn}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       ) : null}
 
       {statusNote ? (

@@ -73,10 +73,10 @@ const apnapanSpeakInput = z.strictObject({
   voiceId: z.string().trim().min(1).max(128),
   text: z.string().trim().min(1).max(480),
   language: language.optional().default('hi'),
+  packClipKey: z.string().regex(/^[a-z0-9_]{2,40}$/).optional(),
 });
-const voiceRecordTtlMs = 7 * 86_400_000;
-const shareCodeTtlMs = 86_400_000;
-type VoiceOwnership = { ownerId: string; speakerName: string };
+const shareCodeTtlMs = 30 * 86_400_000;
+type VoiceOwnership = { ownerId: string; speakerName: string; packClips?: string[] };
 type VoiceGrant = { grantedAt: number };
 type VoiceShare = { voiceId: string; speakerName: string };
 
@@ -200,12 +200,23 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
         throw new HttpError(404, 'SHARE_CODE_NOT_FOUND', 'Voice share code not found or expired.');
       }
       const now = Date.now();
-      await store.put(
-        `VOICE_GRANT#${share.voiceId}#${principal.principalId}`,
-        { grantedAt: now } satisfies VoiceGrant,
-        now + voiceRecordTtlMs,
-      );
-      return { data: { ...baseStatus, sharedVoice: { voiceId: share.voiceId, speakerName: share.speakerName } } };
+      const [ownership] = await Promise.all([
+        store.get<VoiceOwnership>(`VOICE#${share.voiceId}`),
+        store.put(
+          `VOICE_GRANT#${share.voiceId}#${principal.principalId}`,
+          { grantedAt: now } satisfies VoiceGrant,
+        ),
+      ]);
+      return {
+        data: {
+          ...baseStatus,
+          sharedVoice: {
+            voiceId: share.voiceId,
+            speakerName: share.speakerName,
+            packClips: ownership?.packClips ?? [],
+          },
+        },
+      };
     }
     if (method === 'POST' && path === '/v1/apnapan/clone') {
       if (!apnapan?.isConfigured()) {
@@ -219,13 +230,11 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
       await Promise.all([
         store.put(
           `VOICE#${voiceId}`,
-          { ownerId: principal.principalId, speakerName: upload.speakerName } satisfies VoiceOwnership,
-          now + voiceRecordTtlMs,
+          { ownerId: principal.principalId, speakerName: upload.speakerName, packClips: [] } satisfies VoiceOwnership,
         ),
         store.put(
           `VOICE_GRANT#${voiceId}#${principal.principalId}`,
           { grantedAt: now } satisfies VoiceGrant,
-          now + voiceRecordTtlMs,
         ),
         store.put(
           `VOICE_SHARE#${shareCode}`,
@@ -254,6 +263,13 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
         throw new HttpError(403, 'FORBIDDEN', 'This custom voice is not shared with this device.');
       }
       const speech = await apnapan.synthesizeSpeech(payload);
+      if (payload.packClipKey && ownership) {
+        const tag = `${payload.language}:${payload.packClipKey}`;
+        const existingClips = ownership.packClips ?? [];
+        if (!existingClips.includes(tag)) {
+          await store.put(`VOICE#${payload.voiceId}`, { ...ownership, packClips: [...existingClips, tag] });
+        }
+      }
       return {
         data: speech.audioUrl
           ? { audioUrl: speech.audioUrl, contentType: speech.contentType }

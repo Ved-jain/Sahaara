@@ -168,3 +168,32 @@ test('ending a live walk logs a safe return and shows weekly walk count', async 
   expect(screen.getByText('Walks this week: 1')).toBeInTheDocument();
   localStorage.clear();
 });
+
+test('road-in-fog practice simulation alerts after sustained road exposure in fog and suggests safe park', () => {
+  const voice = { lang: 'en-IN', localService: true } as SpeechSynthesisVoice;
+  class Utterance {
+    voice?: SpeechSynthesisVoice;
+    lang = '';
+    rate = 1;
+    onerror: ((event: SpeechSynthesisErrorEvent) => void) | null = null;
+    onend: (() => void) | null = null;
+    constructor(public text: string) {}
+  }
+  const speak = vi.fn();
+  vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
+  vi.stubGlobal('speechSynthesis', { getVoices: () => [voice], speak, cancel: vi.fn() });
+
+  render(<WalkingZone language="en" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manual coordinates & practice walk' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Practice road-in-fog alert' }));
+
+  expect(screen.getByText(/Safe inner path/i)).toBeInTheDocument();
+  const nextStep = () => fireEvent.click(screen.getByRole('button', { name: 'Next road-in-fog step' }));
+  nextStep();
+  expect(screen.getByText(/Crossing \/ near road/i)).toBeInTheDocument();
+  nextStep();
+  nextStep();
+  expect(screen.getByText(/Too long on road with fog around/i)).toBeInTheDocument();
+  expect(screen.getByText(/Lodhi Gardens/i)).toBeInTheDocument();
+  expect(speak).toHaveBeenCalledTimes(1);
+});

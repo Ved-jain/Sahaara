@@ -27,6 +27,7 @@ export interface ApnapanVoiceService {
     voiceId: string;
     text: string;
     language: 'hi' | 'en';
+    packClipKey?: string;
   }): Promise<{ audioBase64?: string; audioUrl?: string; contentType: string }>;
 }
 

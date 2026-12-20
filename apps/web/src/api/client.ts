@@ -381,15 +381,22 @@ export function createApiClient(options: ApiClientOptions = {}) {
       voiceId: string,
       text: string,
       language: Language,
-      signal?: AbortSignal,
+      signalOrOptions?: AbortSignal | { packClipKey?: string; signal?: AbortSignal },
     ): Promise<ApnapanSpeakResponse> {
+      const opts =
+        signalOrOptions && 'aborted' in signalOrOptions
+          ? { signal: signalOrOptions }
+          : (signalOrOptions ?? {});
+      const body = opts.packClipKey
+        ? { voiceId, text, language, packClipKey: opts.packClipKey }
+        : { voiceId, text, language };
       return authorizedRequest<ApnapanSpeakResponse>(
         '/apnapan/speak',
         {
           method: 'POST',
-          body: JSON.stringify({ voiceId, text, language }),
+          body: JSON.stringify(body),
         },
-        signal,
+        opts.signal,
       );
     },
   };

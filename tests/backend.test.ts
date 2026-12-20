@@ -268,7 +268,11 @@ test('server-side Apnapan status, voice cloning upload, and speech routes work w
   ]);
   assert.equal(claimRes.status, 200);
   assert.equal(thirdClaimRes.status, 200);
-  assert.deepEqual((await claimRes.json()).data.sharedVoice, { voiceId: 'voice_test_123', speakerName: 'Ved' });
+  assert.deepEqual((await claimRes.json()).data.sharedVoice, {
+    voiceId: 'voice_test_123',
+    speakerName: 'Ved',
+    packClips: [],
+  });
   assert.equal((await request('/replay/2025-12-24', { headers: otherHeaders })).status, 200);
 
   const speakRes = await request('/apnapan/speak', {
@@ -402,7 +406,12 @@ test('chatterbox custom voice clones WAV, chunks long Hindi text, caches, and me
   const signedClone = await s3SignedService.cloneVoice({
     speakerName: 'Ved', audioBytes: buildTinyWav(5), contentType: 'audio/wav', filename: 'ved.wav',
   });
-  const signedSpoken = await s3SignedService.synthesizeSpeech({ voiceId: signedClone.voiceId, text: 'नमस्ते।', language: 'hi' });
-  assert.match(signedSpoken.audioUrl ?? '', /^https:\/\/s3\.example\.test\/voice\/apnapan\/tts\/.*\.wav$/);
+  const signedSpoken = await s3SignedService.synthesizeSpeech({
+    voiceId: signedClone.voiceId,
+    text: 'नमस्ते।',
+    language: 'hi',
+    packClipKey: 'road_fog_alert',
+  });
+  assert.match(signedSpoken.audioUrl ?? '', /^https:\/\/s3\.example\.test\/packs\/apnapan\/.*\/hi\/road_fog_alert\.wav$/);
   assert.equal(signedSpoken.audioBase64, undefined);
 });

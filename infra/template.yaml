@@ -101,7 +101,9 @@ Resources:
               Resource: !GetAtt StateTable.Arn
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject]
-              Resource: !Sub '${AudioBucket.Arn}/voice/*'
+              Resource:
+                - !Sub '${AudioBucket.Arn}/voice/*'
+                - !Sub '${AudioBucket.Arn}/packs/*'
             - Effect: Allow
               Action: polly:SynthesizeSpeech
               Resource: '*'

@@ -668,7 +668,14 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
 
         {activeTab === 'walk' ? (
           <>
-            <WalkingZone language={language} client={client} familyLinks={familyLinks} />
+            <WalkingZone
+              language={language}
+              client={client}
+              familyLinks={familyLinks}
+              current={displayedEnv?.current ?? null}
+              weatherFresh={weatherFresh}
+              apnapan={apnapanProfile}
+            />
             <HistoricalReplayPanel client={client} language={language} />
           </>
         ) : null}

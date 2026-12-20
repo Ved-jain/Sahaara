@@ -13,6 +13,7 @@ import type {
   VoiceTemplateId,
 } from '../api/types';
 import { App } from '../App';
+import { clearVoicePackCache } from '../utils/voicePackStore';
 
 function makePreferences(overrides: Partial<Preferences> = {}): Preferences {
   return {
@@ -150,7 +151,8 @@ function createMockClient(config: {
 }
 
 describe('Sahaara App', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await clearVoicePackCache();
     Object.defineProperty(HTMLMediaElement.prototype, 'play', {
       configurable: true,
       value: vi.fn().mockResolvedValue(undefined),
@@ -981,6 +983,57 @@ describe('Sahaara App', () => {
       });
       await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
       expect(await screen.findByText(/Custom voice server is unavailable right now/i)).toBeInTheDocument();
+    } finally {
+      if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
+      else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
+      if (origRevokeObjectUrl) Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectUrl);
+      else delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
+      localStorage.clear();
+    }
+  });
+
+  it('builds a permanent 9-clip Voice Pack and replays cloned Voice Pack offline when server is unavailable', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-pack-clip'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    try {
+      const client = createMockClient({
+        initialPrefs: makePreferences({ language: 'en', location: { lat: 28.6, lon: 77.2 } }),
+      });
+
+      render(<App apiClient={client} fetchBaseline={async () => null} />);
+      expect(await screen.findByText('Walk now')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Family' }));
+      await user.type(screen.getByLabelText(/Have a voice share code/i), 'A1B2C3');
+      await user.click(screen.getByRole('button', { name: 'Connect family voice' }));
+      expect(await screen.findByText('0 / 9 alert & weather clips stored permanently — plays in this voice everywhere.')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Save full 9-clip permanent voice pack' }));
+      await waitFor(() => {
+        expect(screen.getByText('9 / 9 alert & weather clips stored permanently — plays in this voice everywhere.')).toBeInTheDocument();
+      });
+
+      // Even if live GPU/API goes offline later, Today plays the saved cloned Voice Pack seamlessly.
+      client.speakApnapan = vi.fn(async () => {
+        throw new ApiClientError(502, 'APNAPAN_UPSTREAM_ERROR', 'GPU server offline');
+      });
+      await user.click(screen.getByRole('button', { name: 'Today' }));
+      await user.click(await screen.findByRole('button', { name: /Listen in Ved’s voice/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/Speaking full forecast in your cloned Apnapan voice/i)).toBeInTheDocument();
+      });
+      expect(screen.queryByText(/Custom voice server is unavailable right now/i)).not.toBeInTheDocument();
     } finally {
       if (origCreateObjectUrl) Object.defineProperty(URL, 'createObjectURL', origCreateObjectUrl);
       else delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;

@@ -145,6 +145,7 @@ export interface ApnapanStatusResponse {
   sharedVoice?: {
     voiceId: string;
     speakerName: string;
+    packClips?: string[];
   };
 }
 

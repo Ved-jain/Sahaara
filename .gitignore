@@ -8,3 +8,4 @@ dist/
 apps/voice-cloner/.venv/
 __pycache__/
 *.pyc
+.sahaara-local-voice/
