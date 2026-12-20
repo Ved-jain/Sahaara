@@ -354,9 +354,13 @@ export function ApnapanStudio({
     lastBlobRef.current = prepared;
     const dataUrl = await blobToDataUrl(prepared);
     setGreetingDataUrl(dataUrl);
+    const resolvedName = speakerName.trim() || RELATION_OPTIONS[relationKey][language];
+    if (!speakerName.trim()) {
+      setSpeakerName(resolvedName);
+    }
     const updated: ApnapanProfile = {
       relationKey,
-      speakerName: speakerName.trim(),
+      speakerName: resolvedName,
       greetingDataUrl: dataUrl,
       elevenLabsVoiceId: null,
       voiceKind: null,
@@ -475,9 +479,13 @@ export function ApnapanStudio({
       voiceId || (!canClone && serverConfigured ? selectedNarratorId || narratorVoices[0]?.voiceId || null : null);
     const resolvedKind =
       voiceId ? (voiceKind ?? 'cloned') : resolvedVoiceId ? 'narrator' : null;
+    const resolvedName = speakerName.trim() || RELATION_OPTIONS[relationKey][language];
+    if (!speakerName.trim()) {
+      setSpeakerName(resolvedName);
+    }
     const next: ApnapanProfile = {
       relationKey,
-      speakerName: speakerName.trim(),
+      speakerName: resolvedName,
       greetingDataUrl,
       elevenLabsVoiceId: resolvedVoiceId,
       voiceKind: resolvedKind,
@@ -616,9 +624,14 @@ export function ApnapanStudio({
       }
     }
 
+    const resolvedName = speakerName.trim() || RELATION_OPTIONS[relationKey][language];
+    if (!speakerName.trim()) {
+      setSpeakerName(resolvedName);
+    }
+
     const updated: ApnapanProfile = {
       relationKey,
-      speakerName: speakerName.trim(),
+      speakerName: resolvedName,
       greetingDataUrl,
       elevenLabsVoiceId: voiceId,
       voiceKind,

@@ -22,7 +22,7 @@ export function memoryAudioBlobStore(): AudioBlobStore {
 }
 
 /** Splits text cleanly along sentence boundaries so every TTS chunk fits Chatterbox limits. */
-export function chunkTtsText(text: string, maxLen = 240): string[] {
+export function chunkTtsText(text: string, maxLen = 280): string[] {
   const normalized = text.replace(/\s+/g, ' ').trim();
   if (!normalized) return [];
   if (normalized.length <= maxLen) return [normalized];
@@ -229,7 +229,7 @@ export function apnapanVoiceService(options: {
         language,
         refAudioBase64: Buffer.from(refBytes).toString('base64'),
       }),
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(26_000),
     });
     if (!res.ok) {
       throw new HttpError(502, 'APNAPAN_UPSTREAM_ERROR', `Custom voice server returned HTTP ${res.status}.`);

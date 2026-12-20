@@ -41,6 +41,7 @@ interface AdvisoryCardProps {
   precautions?: ElderPrecaution[];
   spokenCommandText?: string | null;
   apnapan?: ApnapanProfile | null;
+  onOpenApnapan?: () => void;
   client?: SahaaraApiClient;
   language: Language;
   t: Translations;
@@ -102,6 +103,7 @@ export function AdvisoryCard({
   precautions = [],
   spokenCommandText = null,
   apnapan = null,
+  onOpenApnapan,
   client,
   language,
   t,
@@ -666,7 +668,7 @@ export function AdvisoryCard({
                       ? 'पहले आपकी रिकॉर्डिंग चली, फिर फ़ोन की आवाज़। पूरे मौसम को अपनी आवाज़ में सुनने के लिए सेटिंग्स → अपनापन में अपनी आवाज़ जोड़ें।'
                       : 'Playing your recorded clip followed by device voice. Clone your voice in Settings → Apnapan to hear the full forecast in your voice.'}
                 </p>
-              ) : speechNotice === 'fallback' && playbackState === 'playing' ? (
+              ) : speechNotice === 'fallback' && (playbackState === 'playing' || playbackState === 'ended') ? (
                 <p className="text-sm font-medium text-ink-muted">
                   {hi
                     ? 'कस्टम वॉइस सर्वर अभी उपलब्ध नहीं है — सामान्य आवाज़ में सुनाया जा रहा है।'
@@ -680,6 +682,23 @@ export function AdvisoryCard({
                       : 'Clone your voice in Settings → Apnapan to hear the full forecast in your voice.'
                     : t.voiceDeviceNote}
                 </p>
+              ) : null}
+
+              {!apnapan && onOpenApnapan ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-subtle px-3.5 py-2 text-xs font-semibold text-ink-muted">
+                  <span>
+                    {hi
+                      ? 'सामान्य AI आवाज़ सक्रिय — अपनों की आवाज़ सुनने के लिए:'
+                      : 'Standard AI voice active · Want a loved one’s cloned voice?'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenApnapan}
+                    className="font-bold text-ink underline underline-offset-4 hover:text-brand-hover"
+                  >
+                    {hi ? 'अपनापन आवाज़ जोड़ें →' : 'Connect Apnapan voice →'}
+                  </button>
+                </div>
               ) : null}
 
               {progress.duration > 0 && (playbackState === 'playing' || playbackState === 'paused') ? (

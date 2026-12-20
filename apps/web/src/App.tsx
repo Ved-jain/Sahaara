@@ -648,6 +648,7 @@ export function App({ apiClient: injectedClient, fetchBaseline }: AppProps = {})
                       precautions={precautions}
                       spokenCommandText={spokenCommandText}
                       apnapan={apnapanProfile}
+                      onOpenApnapan={() => setActiveTab('family')}
                       client={client}
                       language={language}
                       t={t}

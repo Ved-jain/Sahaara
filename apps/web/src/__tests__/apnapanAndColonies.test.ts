@@ -96,5 +96,16 @@ describe('Apnapan voice profile and Delhi colony precautions', () => {
     const line = buildSpokenGuidanceText('सुबह की हवा ठंडी है।', loaded, precautions, 'hi');
     expect(line).toMatch(/^नमस्ते, मैं वेद बोल रहा हूँ।/);
     expect(line).toMatch(/जैकेट या स्वेटर/);
+
+    const clonedProfile = { ...loaded!, elevenLabsVoiceId: 'cb_test_voice' };
+    const fullPrecautions = deriveElderPrecautions(makeEnv(), true, true, colonies, 'en');
+    const concise = buildSpokenGuidanceText(
+      'Forecast conditions may be less favourable now. Consider planning your walk for later.',
+      clonedProfile,
+      fullPrecautions,
+      'en',
+    );
+    expect(concise).toMatch(/^Hello, this is वेद\./);
+    expect(concise.length).toBeLessThanOrEqual(200);
   });
 });

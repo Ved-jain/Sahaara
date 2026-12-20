@@ -253,10 +253,30 @@ export function buildSpokenGuidanceText(
     : '';
   const extra = precautions.map(p => p.text).join(isHi ? '। ' : '. ');
   const combined = `${intro}${baseText}${extra ? (isHi ? ` ${extra}।` : ` ${extra}.`) : ''}`.trim();
-  if (combined.length <= 460) return combined;
-  const slice = combined.slice(0, 459);
+  // Keep custom voice synthesis within one GPU pass so AWS Lambda completes well before 29s.
+  const maxChars = profile?.elevenLabsVoiceId ? 200 : 320;
+  if (combined.length <= maxChars) return combined;
+
+  const sentences = combined
+    .split(/(?<=[।.!?])\s+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  let concise = '';
+  for (const sentence of sentences) {
+    const candidate = concise ? `${concise} ${sentence}` : sentence;
+    if (candidate.length <= maxChars) {
+      concise = candidate;
+    } else {
+      break;
+    }
+  }
+  if (concise.length >= intro.length + 25) {
+    return concise;
+  }
+
+  const slice = combined.slice(0, maxChars - 1);
   const boundary = slice.lastIndexOf(' ');
-  const trimmed = (boundary > 200 ? slice.slice(0, boundary) : slice).trimEnd();
+  const trimmed = (boundary > 80 ? slice.slice(0, boundary) : slice).trimEnd();
   if (trimmed.endsWith('.') || trimmed.endsWith('।')) return trimmed;
   return `${trimmed}${isHi ? '।' : '.'}`;
 }
