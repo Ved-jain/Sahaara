@@ -116,6 +116,16 @@ class VoiceServerTests(unittest.TestCase):
         bad_prepare = client.post("/prepare", json={"refAudioBase64": "not-base64-invalid-data!!!"})
         self.assertEqual(bad_prepare.status_code, 400)
 
+        def _reject_corrupt(_path: str, exaggeration: float = 0.5):
+            raise RuntimeError("sf.LibsndfileError: unrecognised format")
+
+        orig_prepare = stub.prepare_conditionals
+        stub.prepare_conditionals = _reject_corrupt
+        corrupt_b64 = base64.b64encode(b"NOT_A_VALID_AUDIO_STREAM_00000000000000000000").decode("ascii")
+        bad_codec = client.post("/prepare", json={"refAudioBase64": corrupt_b64})
+        self.assertEqual(bad_codec.status_code, 400)
+        stub.prepare_conditionals = orig_prepare
+
         wav_b64 = base64.b64encode(_make_wav_bytes()).decode("ascii")
         prep = client.post("/prepare", json={"refAudioBase64": wav_b64})
         self.assertEqual(prep.status_code, 200)

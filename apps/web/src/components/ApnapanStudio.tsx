@@ -73,7 +73,9 @@ export function ApnapanStudio({
   const [seconds, setSeconds] = useState(0);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [errorNote, setErrorNote] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [cloning, setCloning] = useState(false);
+  const busyCloning = preparing || cloning;
   const [testingClone, setTestingClone] = useState(false);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -85,119 +87,119 @@ export function ApnapanStudio({
 
   const copy = hi
     ? {
-        title: mode === 'settings' ? 'अपनापन आवाज़ और AI क्लोनिंग बदलें' : 'अपनापन — अपनों की आवाज़',
-        subtitle:
-          mode === 'settings'
-            ? 'यहाँ 10–20 सेकंड नई आवाज़ रिकॉर्ड करें या कोई ऑडियो फ़ाइल बदलें।'
-            : 'एक बार 10–20 सेकंड अपनी आवाज़ रिकॉर्ड या अपलोड करें। आपकी अपनी क्लोन आवाज़ तैयार होते ही यह कार्ड हट जाएगा और हर दिन का मौसम आपकी आवाज़ में बोलेगा।',
-        relationLabel: 'आपका रिश्ता',
-        nameLabel: 'आपका नाम (जैसे: वेद)',
-        namePlaceholder: 'अपना नाम लिखें',
-        recordBtn: 'अपनी आवाज़ रिकॉर्ड करें (90s तक)',
-        uploadBtn: 'ऑडियो फ़ाइल अपलोड करें',
-        stopBtn: 'रिकॉर्डिंग रोकें',
-        playSampleBtn: 'अपना सैंपल सुनें',
-        testCloneBtn: 'क्लोन आवाज़ का परीक्षण करें',
-        testingCloneBtn: 'क्लोन आवाज़ बन रही है…',
-        saveBtn: 'सहेजें और पूरा करें',
-        clearBtn: 'आवाज़ हटाएँ',
-        sampleScript:
-          'साफ़ आवाज़ में 10–20 सेकंड बोलें: "नमस्ते दादाजी, मैं वेद बोल रहा हूँ। आज ठंड और कोहरा ज़्यादा है, गर्म जैकेट व मास्क पहनकर सुरक्षित समय पर ही सैर करें।"',
-        savedMsg:
-          'आपका ऑडियो सहेजा गया। हर दिन का मौसम आपकी अपनी आवाज़ में सुनने के लिए नीचे क्लोन बटन दबाएँ।',
-        clonedMsg: 'आपकी अपनी कस्टम AI आवाज़ तैयार है — अब पूरा मौसम आपकी आवाज़ में बोलेगा।',
-        narratorMsg:
-          'आपकी रिकॉर्डिंग पहले बजेगी और पूरा हिंदी पूर्वानुमान AI आवाज़ में सुनाया जाएगा।',
-        clearedMsg: 'अपनापन आवाज़ हटा दी गई।',
-        micUnsupported:
-          'इस ब्राउज़र में माइक्रोफ़ोन रिकॉर्डिंग उपलब्ध नहीं है। आप ऑडियो फ़ाइल अपलोड कर सकते हैं।',
-        micDenied: 'माइक्रोफ़ोन की अनुमति नहीं मिली। कृपया ब्राउज़र अनुमति जाँचें।',
-        aiHeading: canClone
-          ? 'कस्टम वॉइस क्लोनिंग (आपकी आवाज़ में पूरा पूर्वानुमान)'
-          : 'AI आवाज़ + आपका अभिवादन',
-        aiExplain:
-          serverConfigured === true
-            ? canClone
-              ? 'कस्टम वॉइस इंजन सक्रिय है — 10–20 सेकंड रिकॉर्ड या अपलोड करते ही आपकी अपनी आवाज़ क्लोन हो जाएगी।'
-              : 'सर्वर पर अभी प्रीमेड AI आवाज़ उपलब्ध है।'
-            : serverConfigured === false
-              ? 'कस्टम वॉइस सर्वर अभी जुड़ा नहीं है — तब तक आपका रिकॉर्ड किया अभिवादन सहेजा रहेगा।'
-              : 'अपनी आवाज़ 1 बार रिकॉर्ड/अपलोड करें ताकि हर दिन का पूर्वानुमान और सावधानियाँ आपकी अपनी आवाज़ में सुनाई दें।',
-        narratorSelectLabel: 'पूरा मौसम पढ़ने के लिए AI आवाज़ चुनें',
-        cloneBtn: canClone ? 'मेरी आवाज़ AI से क्लोन करें' : 'चुनी हुई AI आवाज़ लागू करें',
-        cloningBtn: 'आपकी आवाज़ क्लोन हो रही है… (लगभग 10 सेकंड)',
-        needSampleFirst: 'पहले अपनी आवाज़ रिकॉर्ड या अपलोड करें।',
-        activeTitle: 'अपनापन आवाज़ सक्रिय है',
-        activeClonedDesc: (name: string) =>
-          voiceKind === 'narrator'
-            ? `${name || 'परिवार'} का अपना अभिवादन + AI आवाज़ तैयार है।`
-            : `${name || 'परिवार'} की क्लोन की गई अपनी आवाज़ तैयार है — होम स्क्रीन पर पूरा मौसम इसी आवाज़ में बोलेगा।`,
-        activeClipDesc: (name: string) =>
-          `${name || 'परिवार'} की ऑडियो सहेजी गई है। AI वॉइस क्लोनिंग जोड़ने या ऑडियो बदलने के लिए सेटिंग्स खोलें।`,
-        shareCodeLabel: 'दूसरे फ़ोन पर जोड़ने का 6-अक्षर कोड',
-        claimHeading: 'परिवार ने आवाज़ का कोड भेजा है?',
-        claimPlaceholder: '6-अक्षर कोड (जैसे A1B2C3)',
-        claimBtn: 'कोड से आवाज़ जोड़ें',
-        claimInvalid: 'कृपया 6 अक्षर/अंक का सही कोड लिखें।',
-        changeInSettingsBtn: 'सेटिंग्स में आवाज़ बदलें',
-      }
+      title: mode === 'settings' ? 'अपनापन आवाज़ और AI क्लोनिंग बदलें' : 'अपनापन — अपनों की आवाज़',
+      subtitle:
+        mode === 'settings'
+          ? 'यहाँ 10–20 सेकंड नई आवाज़ रिकॉर्ड करें या कोई ऑडियो फ़ाइल बदलें।'
+          : 'एक बार 10–20 सेकंड अपनी आवाज़ रिकॉर्ड या अपलोड करें। आपकी अपनी क्लोन आवाज़ तैयार होते ही यह कार्ड हट जाएगा और हर दिन का मौसम आपकी आवाज़ में बोलेगा।',
+      relationLabel: 'आपका रिश्ता',
+      nameLabel: 'आपका नाम (जैसे: वेद)',
+      namePlaceholder: 'अपना नाम लिखें',
+      recordBtn: 'अपनी आवाज़ रिकॉर्ड करें (90s तक)',
+      uploadBtn: 'ऑडियो फ़ाइल अपलोड करें',
+      stopBtn: 'रिकॉर्डिंग रोकें',
+      playSampleBtn: 'अपना सैंपल सुनें',
+      testCloneBtn: 'क्लोन आवाज़ का परीक्षण करें',
+      testingCloneBtn: 'क्लोन आवाज़ बन रही है…',
+      saveBtn: 'सहेजें और पूरा करें',
+      clearBtn: 'आवाज़ हटाएँ',
+      sampleScript:
+        'साफ़ आवाज़ में 10–20 सेकंड बोलें: "नमस्ते दादाजी, मैं वेद बोल रहा हूँ। आज ठंड और कोहरा ज़्यादा है, गर्म जैकेट व मास्क पहनकर सुरक्षित समय पर ही सैर करें।"',
+      savedMsg:
+        'आपका ऑडियो सहेजा गया। हर दिन का मौसम आपकी अपनी आवाज़ में सुनने के लिए नीचे क्लोन बटन दबाएँ।',
+      clonedMsg: 'आपकी अपनी कस्टम AI आवाज़ तैयार है — अब पूरा मौसम आपकी आवाज़ में बोलेगा।',
+      narratorMsg:
+        'आपकी रिकॉर्डिंग पहले बजेगी और पूरा हिंदी पूर्वानुमान AI आवाज़ में सुनाया जाएगा।',
+      clearedMsg: 'अपनापन आवाज़ हटा दी गई।',
+      micUnsupported:
+        'इस ब्राउज़र में माइक्रोफ़ोन रिकॉर्डिंग उपलब्ध नहीं है। आप ऑडियो फ़ाइल अपलोड कर सकते हैं।',
+      micDenied: 'माइक्रोफ़ोन की अनुमति नहीं मिली। कृपया ब्राउज़र अनुमति जाँचें।',
+      aiHeading: canClone
+        ? 'कस्टम वॉइस क्लोनिंग (आपकी आवाज़ में पूरा पूर्वानुमान)'
+        : 'AI आवाज़ + आपका अभिवादन',
+      aiExplain:
+        serverConfigured === true
+          ? canClone
+            ? 'कस्टम वॉइस इंजन सक्रिय है — 10–20 सेकंड रिकॉर्ड या अपलोड करते ही आपकी अपनी आवाज़ क्लोन हो जाएगी।'
+            : 'सर्वर पर अभी प्रीमेड AI आवाज़ उपलब्ध है।'
+          : serverConfigured === false
+            ? 'कस्टम वॉइस सर्वर अभी जुड़ा नहीं है — तब तक आपका रिकॉर्ड किया अभिवादन सहेजा रहेगा।'
+            : 'अपनी आवाज़ 1 बार रिकॉर्ड/अपलोड करें ताकि हर दिन का पूर्वानुमान और सावधानियाँ आपकी अपनी आवाज़ में सुनाई दें।',
+      narratorSelectLabel: 'पूरा मौसम पढ़ने के लिए AI आवाज़ चुनें',
+      cloneBtn: canClone ? 'मेरी आवाज़ AI से क्लोन करें' : 'चुनी हुई AI आवाज़ लागू करें',
+      cloningBtn: 'आपकी आवाज़ क्लोन हो रही है… (लगभग 10 सेकंड)',
+      needSampleFirst: 'पहले अपनी आवाज़ रिकॉर्ड या अपलोड करें।',
+      activeTitle: 'अपनापन आवाज़ सक्रिय है',
+      activeClonedDesc: (name: string) =>
+        voiceKind === 'narrator'
+          ? `${name || 'परिवार'} का अपना अभिवादन + AI आवाज़ तैयार है।`
+          : `${name || 'परिवार'} की क्लोन की गई अपनी आवाज़ तैयार है — होम स्क्रीन पर पूरा मौसम इसी आवाज़ में बोलेगा।`,
+      activeClipDesc: (name: string) =>
+        `${name || 'परिवार'} की ऑडियो सहेजी गई है। AI वॉइस क्लोनिंग जोड़ने या ऑडियो बदलने के लिए सेटिंग्स खोलें।`,
+      shareCodeLabel: 'दूसरे फ़ोन पर जोड़ने का 6-अक्षर कोड',
+      claimHeading: 'परिवार ने आवाज़ का कोड भेजा है?',
+      claimPlaceholder: '6-अक्षर कोड (जैसे A1B2C3)',
+      claimBtn: 'कोड से आवाज़ जोड़ें',
+      claimInvalid: 'कृपया 6 अक्षर/अंक का सही कोड लिखें।',
+      changeInSettingsBtn: 'सेटिंग्स में आवाज़ बदलें',
+    }
     : {
-        title: mode === 'settings' ? 'Change Apnapan Audio & AI Voice' : 'Apnapan — Loved One’s Voice',
-        subtitle:
-          mode === 'settings'
-            ? 'Record 10–20 seconds of your voice or upload a new audio clip here.'
-            : 'Record or upload 10–20 seconds once. Setup disappears once your custom cloned voice is ready.',
-        relationLabel: 'Your relationship',
-        nameLabel: 'Your first name',
-        namePlaceholder: 'e.g. Ved',
-        recordBtn: 'Record voice (up to 90s)',
-        uploadBtn: 'Upload audio clip',
-        stopBtn: 'Stop recording',
-        playSampleBtn: 'Play sample',
-        testCloneBtn: 'Test cloned voice',
-        testingCloneBtn: 'Synthesizing sample…',
-        saveBtn: 'Save & finish setup',
-        clearBtn: 'Remove voice',
-        sampleScript:
-          'Speak clearly for 10–20 seconds: "Namaste Dadaji, this is Ved. Please wear a warm jacket and mask before walking today."',
-        savedMsg:
-          'Voice clip saved locally. Connect your cloned voice below to speak every daily forecast in your voice.',
-        clonedMsg: 'Your custom cloned voice is ready — every daily forecast will speak in your voice.',
-        narratorMsg:
-          'Your personal recorded greeting will play first, followed by AI speech.',
-        clearedMsg: 'Apnapan voice removed.',
-        micUnsupported:
-          'Microphone recording is unavailable in this browser. Upload an audio clip or save your name.',
-        micDenied: 'Microphone permission was denied. Allow mic access and try again.',
-        aiHeading: canClone
-          ? 'Custom Voice Cloning (Full Forecast in Your Voice)'
-          : 'AI Voice + Your Personal Greeting',
-        aiExplain:
-          serverConfigured === true
-            ? canClone
-              ? 'Custom voice cloning is active on Sahaara — recording or uploading 10–20s automatically clones your voice.'
-              : 'Premade narrator AI is configured on the server.'
-            : serverConfigured === false
-              ? 'Custom voice server is offline right now — your saved clip will still play as a personal intro.'
-              : 'Record or upload your voice once so daily weather forecasts and safety alerts speak in your voice.',
-        narratorSelectLabel: 'Choose AI voice for full weather forecast',
-        cloneBtn: canClone ? 'Clone my voice now' : 'Use selected AI voice',
-        cloningBtn: 'Cloning your voice… (~10s)',
-        needSampleFirst: 'Record or upload an audio clip first.',
-        activeTitle: 'Apnapan voice is ready',
-        activeClonedDesc: (name: string) =>
-          voiceKind === 'narrator'
-            ? `${name || 'Family'}’s greeting + AI narrator are connected on Today.`
-            : `${name || 'Family'}’s custom cloned voice is active — daily weather & precautions speak in this voice.`,
-        activeClipDesc: (name: string) =>
-          `${name || 'Family'}’s clip is saved. Open Settings to change your recording or connect custom voice cloning.`,
-        shareCodeLabel: 'Share this 6-char code with grandfather’s phone',
-        claimHeading: 'Have a voice share code from family?',
-        claimPlaceholder: '6-char code (e.g. A1B2C3)',
-        claimBtn: 'Connect family voice',
-        claimInvalid: 'Enter the 6-character letters/digits voice code.',
-        changeInSettingsBtn: 'Change audio in Settings',
-      };
+      title: mode === 'settings' ? 'Change Apnapan Audio & AI Voice' : 'Apnapan — Loved One’s Voice',
+      subtitle:
+        mode === 'settings'
+          ? 'Record 10–20 seconds of your voice or upload a new audio clip here.'
+          : 'Record or upload 10–20 seconds once. Setup disappears once your custom cloned voice is ready.',
+      relationLabel: 'Your relationship',
+      nameLabel: 'Your first name',
+      namePlaceholder: 'e.g. Ved',
+      recordBtn: 'Record voice (up to 90s)',
+      uploadBtn: 'Upload audio clip',
+      stopBtn: 'Stop recording',
+      playSampleBtn: 'Play sample',
+      testCloneBtn: 'Test cloned voice',
+      testingCloneBtn: 'Synthesizing sample…',
+      saveBtn: 'Save & finish setup',
+      clearBtn: 'Remove voice',
+      sampleScript:
+        'Speak clearly for 10–20 seconds: "Namaste Dadaji, this is Ved. Please wear a warm jacket and mask before walking today."',
+      savedMsg:
+        'Voice clip saved locally. Connect your cloned voice below to speak every daily forecast in your voice.',
+      clonedMsg: 'Your custom cloned voice is ready — every daily forecast will speak in your voice.',
+      narratorMsg:
+        'Your personal recorded greeting will play first, followed by AI speech.',
+      clearedMsg: 'Apnapan voice removed.',
+      micUnsupported:
+        'Microphone recording is unavailable in this browser. Upload an audio clip or save your name.',
+      micDenied: 'Microphone permission was denied. Allow mic access and try again.',
+      aiHeading: canClone
+        ? 'Custom Voice Cloning (Full Forecast in Your Voice)'
+        : 'AI Voice + Your Personal Greeting',
+      aiExplain:
+        serverConfigured === true
+          ? canClone
+            ? 'Custom voice cloning is active on Sahaara — recording or uploading 10–20s automatically clones your voice.'
+            : 'Premade narrator AI is configured on the server.'
+          : serverConfigured === false
+            ? 'Custom voice server is offline right now — your saved clip will still play as a personal intro.'
+            : 'Record or upload your voice once so daily weather forecasts and safety alerts speak in your voice.',
+      narratorSelectLabel: 'Choose AI voice for full weather forecast',
+      cloneBtn: canClone ? 'Clone my voice now' : 'Use selected AI voice',
+      cloningBtn: 'Cloning your voice… (~10s)',
+      needSampleFirst: 'Record or upload an audio clip first.',
+      activeTitle: 'Apnapan voice is ready',
+      activeClonedDesc: (name: string) =>
+        voiceKind === 'narrator'
+          ? `${name || 'Family'}’s greeting + AI narrator are connected on Today.`
+          : `${name || 'Family'}’s custom cloned voice is active — daily weather & precautions speak in this voice.`,
+      activeClipDesc: (name: string) =>
+        `${name || 'Family'}’s clip is saved. Open Settings to change your recording or connect custom voice cloning.`,
+      shareCodeLabel: 'Share this 6-char code with grandfather’s phone',
+      claimHeading: 'Have a voice share code from family?',
+      claimPlaceholder: '6-char code (e.g. A1B2C3)',
+      claimBtn: 'Connect family voice',
+      claimInvalid: 'Enter the 6-character letters/digits voice code.',
+      changeInSettingsBtn: 'Change audio in Settings',
+    };
 
   useEffect(() => {
     setProfile(loadApnapanProfile());
@@ -308,7 +310,13 @@ export function ApnapanStudio({
     setVoiceKind(null);
     setShareCode(null);
 
-    const prepared = await prepareVoiceSampleForCloning(rawBlob);
+    let prepared: Blob;
+    setPreparing(true);
+    try {
+      prepared = await prepareVoiceSampleForCloning(rawBlob);
+    } finally {
+      setPreparing(false);
+    }
     lastBlobRef.current = prepared;
     const dataUrl = await blobToDataUrl(prepared);
     setGreetingDataUrl(dataUrl);
@@ -437,6 +445,7 @@ export function ApnapanStudio({
       greetingDataUrl,
       elevenLabsVoiceId: resolvedVoiceId,
       voiceKind: resolvedKind,
+      shareCode: shareCode ?? profile?.shareCode ?? null,
       updatedAt: new Date().toISOString(),
     };
     setVoiceId(resolvedVoiceId);
@@ -510,7 +519,12 @@ export function ApnapanStudio({
       return;
     }
     if (sampleBlob) {
-      sampleBlob = await prepareVoiceSampleForCloning(sampleBlob);
+      setPreparing(true);
+      try {
+        sampleBlob = await prepareVoiceSampleForCloning(sampleBlob);
+      } finally {
+        setPreparing(false);
+      }
     }
 
     const updated: ApnapanProfile = {
@@ -519,6 +533,7 @@ export function ApnapanStudio({
       greetingDataUrl,
       elevenLabsVoiceId: voiceId,
       voiceKind,
+      shareCode: shareCode ?? profile?.shareCode ?? null,
       updatedAt: new Date().toISOString(),
     };
     await syncElevenLabsVoice(sampleBlob, updated);
@@ -526,7 +541,7 @@ export function ApnapanStudio({
 
   // Once uploaded/saved on the onboarding view (Family tab), hide the full recorder box cleanly
   // only after any active voice cloning has completed, and point users to Settings to update later.
-  if (mode === 'onboarding' && profile && !cloning) {
+  if (mode === 'onboarding' && profile && !busyCloning) {
     return (
       <section
         aria-label={copy.activeTitle}
@@ -598,11 +613,10 @@ export function ApnapanStudio({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setRelationKey(key)}
-                className={`min-h-12 rounded-xl border px-3 py-2 text-sm font-bold transition-colors ${
-                  active
-                    ? 'border-black bg-black text-white'
-                    : 'border-border bg-surface-subtle text-ink hover:bg-[#E5E5E5]'
-                }`}
+                className={`min-h-12 rounded-xl border px-3 py-2 text-sm font-bold transition-colors ${active
+                  ? 'border-black bg-black text-white'
+                  : 'border-border bg-surface-subtle text-ink hover:bg-[#E5E5E5]'
+                  }`}
               >
                 {RELATION_OPTIONS[key][language]}
               </button>
@@ -632,7 +646,7 @@ export function ApnapanStudio({
         {!recording ? (
           <button
             type="button"
-            disabled={cloning}
+            disabled={busyCloning}
             onClick={() => void startRecording()}
             className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-black px-4 py-2.5 text-base font-bold text-white hover:bg-brand-hover disabled:opacity-60"
           >
@@ -682,7 +696,7 @@ export function ApnapanStudio({
         {voiceId && client ? (
           <button
             type="button"
-            disabled={testingClone || cloning}
+            disabled={testingClone || busyCloning}
             onClick={() => void handleTestClonedVoice()}
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-black bg-surface px-4 py-2.5 text-base font-bold text-ink hover:bg-surface-subtle disabled:opacity-60"
           >
@@ -725,16 +739,17 @@ export function ApnapanStudio({
         ) : null}
         <button
           type="submit"
-          disabled={cloning || serverConfigured === false}
+          disabled={busyCloning || serverConfigured === false}
           className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-black px-4 text-base font-bold text-white hover:bg-brand-hover disabled:opacity-60"
         >
-          {cloning ? copy.cloningBtn : copy.cloneBtn}
+          {busyCloning ? copy.cloningBtn : copy.cloneBtn}
         </button>
       </form>
 
       <div className="flex flex-wrap gap-2.5">
         <button
           type="button"
+          disabled={busyCloning}
           onClick={handleSaveDetails}
           className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl border border-border bg-surface-subtle px-4 text-base font-bold text-ink hover:bg-[#E5E5E5]"
         >

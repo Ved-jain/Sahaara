@@ -76,7 +76,8 @@ const apnapanSpeakInput = z.strictObject({
 });
 const voiceRecordTtlMs = 7 * 86_400_000;
 const shareCodeTtlMs = 86_400_000;
-type VoiceOwnership = { ownerId: string; allowedIds: string[]; speakerName: string };
+type VoiceOwnership = { ownerId: string; speakerName: string };
+type VoiceGrant = { grantedAt: number };
 type VoiceShare = { voiceId: string; speakerName: string };
 
 async function readMultipartAudio(request: Request) {
@@ -190,6 +191,7 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
       if (!rawCode) {
         return { data: baseStatus };
       }
+      enforceRateLimit(`share-claim:${ip}:${principal.principalId}`, 10, 600_000);
       if (!/^[0-9A-F]{6}$/.test(rawCode)) {
         throw new HttpError(400, 'INVALID_INPUT', 'Voice share code must be 6 letters/digits.');
       }
@@ -197,18 +199,11 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
       if (!share) {
         throw new HttpError(404, 'SHARE_CODE_NOT_FOUND', 'Voice share code not found or expired.');
       }
-      const recordKey = `VOICE#${share.voiceId}`;
-      const existing = await store.get<VoiceOwnership>(recordKey);
-      const allowed = new Set(existing?.allowedIds ?? []);
-      allowed.add(principal.principalId);
+      const now = Date.now();
       await store.put(
-        recordKey,
-        {
-          ownerId: existing?.ownerId ?? principal.principalId,
-          allowedIds: [...allowed],
-          speakerName: share.speakerName,
-        } satisfies VoiceOwnership,
-        Date.now() + voiceRecordTtlMs,
+        `VOICE_GRANT#${share.voiceId}#${principal.principalId}`,
+        { grantedAt: now } satisfies VoiceGrant,
+        now + voiceRecordTtlMs,
       );
       return { data: { ...baseStatus, sharedVoice: { voiceId: share.voiceId, speakerName: share.speakerName } } };
     }
@@ -224,7 +219,12 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
       await Promise.all([
         store.put(
           `VOICE#${voiceId}`,
-          { ownerId: principal.principalId, allowedIds: [principal.principalId], speakerName: upload.speakerName } satisfies VoiceOwnership,
+          { ownerId: principal.principalId, speakerName: upload.speakerName } satisfies VoiceOwnership,
+          now + voiceRecordTtlMs,
+        ),
+        store.put(
+          `VOICE_GRANT#${voiceId}#${principal.principalId}`,
+          { grantedAt: now } satisfies VoiceGrant,
           now + voiceRecordTtlMs,
         ),
         store.put(
@@ -241,12 +241,16 @@ export function createApi(options: { store: Store; environment: ReturnType<typeo
       }
       enforceRateLimit(`speak:${principal.principalId}`, 30, 60_000);
       const payload = apnapanSpeakInput.parse(await jsonBody(request));
-      const ownership = await store.get<VoiceOwnership>(`VOICE#${payload.voiceId}`);
+      const [ownership, grant] = await Promise.all([
+        store.get<VoiceOwnership>(`VOICE#${payload.voiceId}`),
+        store.get<VoiceGrant>(`VOICE_GRANT#${payload.voiceId}#${principal.principalId}`),
+      ]);
+      const authorized = Boolean(grant || ownership?.ownerId === principal.principalId);
       if (payload.voiceId.startsWith('cb_')) {
-        if (!ownership || !ownership.allowedIds.includes(principal.principalId)) {
+        if (!authorized) {
           throw new HttpError(403, 'FORBIDDEN', 'This custom voice is not shared with this device.');
         }
-      } else if (ownership && !ownership.allowedIds.includes(principal.principalId)) {
+      } else if (ownership && !authorized) {
         throw new HttpError(403, 'FORBIDDEN', 'This custom voice is not shared with this device.');
       }
       const speech = await apnapan.synthesizeSpeech(payload);

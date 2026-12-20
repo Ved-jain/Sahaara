@@ -161,7 +161,9 @@ export function buildSpokenGuidanceText(
   if (combined.length <= 460) return combined;
   const slice = combined.slice(0, 459);
   const boundary = slice.lastIndexOf(' ');
-  return `${(boundary > 200 ? slice.slice(0, boundary) : slice).trimEnd()}।`.replace(/\.।$/, '.');
+  const trimmed = (boundary > 200 ? slice.slice(0, boundary) : slice).trimEnd();
+  if (trimmed.endsWith('.') || trimmed.endsWith('।')) return trimmed;
+  return `${trimmed}${isHi ? '।' : '.'}`;
 }
 
 /** Decodes base64 audio returned by `/v1/apnapan/speak` into an object URL for playback. */

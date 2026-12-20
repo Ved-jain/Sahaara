@@ -250,16 +250,24 @@ test('server-side Apnapan status, voice cloning upload, and speech routes work w
   assert.equal(capturedSpeaker, 'Ved');
 
   const otherDevice = await request('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) });
+  const thirdDevice = await request('/devices', { method: 'POST', body: JSON.stringify({ role: 'adult' }) });
   const { data: { token: otherToken } } = await otherDevice.json();
+  const { data: { token: thirdToken } } = await thirdDevice.json();
   const otherHeaders = { Authorization: `Bearer ${otherToken}` };
+  const thirdHeaders = { Authorization: `Bearer ${thirdToken}` };
   assert.equal((await request('/apnapan/speak', {
     method: 'POST',
     headers: otherHeaders,
     body: JSON.stringify({ voiceId: 'voice_test_123', text: 'सुबह की हवा ठंडी है।', language: 'hi' }),
   })).status, 403);
 
-  const claimRes = await request(`/apnapan/status?shareCode=${cloneData.shareCode}`, { headers: otherHeaders });
+  // Concurrent share-code claims must both succeed without clobbering each other's VOICE_GRANT#.
+  const [claimRes, thirdClaimRes] = await Promise.all([
+    request(`/apnapan/status?shareCode=${cloneData.shareCode}`, { headers: otherHeaders }),
+    request(`/apnapan/status?shareCode=${cloneData.shareCode}`, { headers: thirdHeaders }),
+  ]);
   assert.equal(claimRes.status, 200);
+  assert.equal(thirdClaimRes.status, 200);
   assert.deepEqual((await claimRes.json()).data.sharedVoice, { voiceId: 'voice_test_123', speakerName: 'Ved' });
   assert.equal((await request('/replay/2025-12-24', { headers: otherHeaders })).status, 200);
 
@@ -273,6 +281,14 @@ test('server-side Apnapan status, voice cloning upload, and speech routes work w
   assert.equal(spoken.contentType, 'audio/mpeg');
   assert.equal(Buffer.from(spoken.audioBase64, 'base64').toString('utf8'), 'ID3-mock-mp3');
   assert.equal(capturedText, 'सुबह की हवा ठंडी है।');
+
+  const thirdSpeakRes = await request('/apnapan/speak', {
+    method: 'POST',
+    headers: thirdHeaders,
+    body: JSON.stringify({ voiceId: 'voice_test_123', text: 'नमस्ते।', language: 'hi' }),
+  });
+  assert.equal(thirdSpeakRes.status, 200);
+  assert.equal(capturedText, 'नमस्ते।');
 });
 
 test('chatterbox custom voice clones WAV, chunks long Hindi text, caches, and merges WAV cleanly', async () => {

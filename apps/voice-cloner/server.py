@@ -85,7 +85,13 @@ def _decode_and_cache_conditionals(model: ChatterboxMultilingualTTS, ref_bytes: 
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             tmp.write(ref_bytes)
             tmp_path = tmp.name
-        model.prepare_conditionals(tmp_path, exaggeration=0.5)
+        try:
+            model.prepare_conditionals(tmp_path, exaggeration=0.5)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported or unreadable audio format; record or upload WAV, MP3, or M4A.",
+            ) from exc
         conds = model.conds
         if len(_conds_cache) >= MAX_CONDS_CACHE:
             oldest = next(iter(_conds_cache))

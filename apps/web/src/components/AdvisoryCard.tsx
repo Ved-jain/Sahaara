@@ -114,6 +114,7 @@ export function AdvisoryCard({
   const greetingAudioRef = useRef<HTMLAudioElement | null>(null);
   const speechRef = useRef<SpeechSynthesisUtterance | null>(null);
   const clonedUrlRef = useRef<string | null>(null);
+  const clonedUrlExpiresAtRef = useRef(0);
   const playbackSessionRef = useRef(0);
 
   const [playbackState, setPlaybackState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
@@ -160,6 +161,7 @@ export function AdvisoryCard({
       }
       clonedUrlRef.current = null;
     }
+    clonedUrlExpiresAtRef.current = 0;
   }
 
   useEffect(() => {
@@ -257,15 +259,19 @@ export function AdvisoryCard({
       setSpeechNotice('apnapan');
       setPlaybackState('playing');
       await new Promise<void>((resolve, reject) => {
-        greeting.onended = () => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
           if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
           resolve();
         };
-        greeting.onerror = () => {
-          if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
-          resolve();
-        };
+        greeting.onended = finish;
+        greeting.onerror = finish;
+        greeting.onpause = finish;
         greeting.play().catch(err => {
+          if (settled) return;
+          settled = true;
           if (greetingAudioRef.current === greeting) greetingAudioRef.current = null;
           reject(err);
         });
@@ -320,10 +326,14 @@ export function AdvisoryCard({
       }
     }
 
+    const hasFreshClonedUrl = Boolean(
+      clonedUrlRef.current && Date.now() < clonedUrlExpiresAtRef.current,
+    );
+
     if (
       (playbackState === 'paused' || playbackState === 'ended') &&
       audio &&
-      (clonedUrlRef.current || (audioUrl && !isAudioUrlExpired(voice)))
+      (hasFreshClonedUrl || (audioUrl && !isAudioUrlExpired(voice)))
     ) {
       try {
         if (playbackState === 'ended') audio.currentTime = 0;
@@ -357,6 +367,7 @@ export function AdvisoryCard({
         const targetUrl =
           result.audioUrl ?? base64AudioToObjectUrl(result.audioBase64 ?? '', result.contentType);
         clonedUrlRef.current = targetUrl;
+        clonedUrlExpiresAtRef.current = result.audioUrl ? Date.now() + 270_000 : Infinity;
         await startAudioElement(targetUrl, 'apnapan');
         return;
       } catch (err) {

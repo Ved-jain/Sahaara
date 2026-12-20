@@ -933,6 +933,12 @@ describe('Sahaara App', () => {
       expect(await screen.findByText('Apnapan voice is ready')).toBeInTheDocument();
       expect(client.claimApnapanShareCode).toHaveBeenCalledWith('A1B2C3');
 
+      // Editing display details in Settings preserves shareCode.
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      expect(await screen.findByText('A1B2C3')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save & finish setup' }));
+      expect(await screen.findByText('A1B2C3')).toBeInTheDocument();
+
       await user.click(screen.getByRole('button', { name: 'Today' }));
       const listenBtn = await screen.findByRole('button', { name: /Listen in Ved’s voice/i });
       await user.click(listenBtn);
